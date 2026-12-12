@@ -24,6 +24,7 @@ const HEADER_HEIGHT = 88;
 const FOOTER_HEIGHT = 32;
 const SHELL_URL = pathToFileURL(path.join(__dirname, 'index.html')).href;
 const LOCK_URL = pathToFileURL(path.join(__dirname, 'locked.html')).href;
+const TIP_URL = pathToFileURL(path.join(__dirname, 'tip.html')).href;
 const APP_ID = 'com.relaychats.desktop';
 const IS_MAC = process.platform === 'darwin';
 const ICON_PATH = path.join(__dirname, '..', 'assets', 'icon.png');
@@ -107,13 +108,15 @@ try {
 let win;
 let tipView;
 let tipTimer;
+let finishModeMenu;
+let tipReady;
 let docks;
 let dockInFront;
 let tray;
 let activeId = 'personal';
 // The workspace remembers the user's tab. Focus may temporarily display
 // a different one, or no tab at all, without changing that preference.
-let focusMode = false;
+let mode = 'normal';
 let settings = {};
 let workspace;
 let savingTimer;
@@ -143,6 +146,7 @@ let restoreSiteFocus = false;
 const prompts = createPrompts(() => {
   if (!win || win.isDestroyed() || quitting || people.locked) return;
   if (prompts.current) {
+    closeModeMenu();
     const account = accounts.get(activeId);
     restoreSiteFocus ||= !editing && (account?.view.webContents.isFocused() || !!dockInFront);
     showTip(null);
@@ -208,10 +212,11 @@ function flushBeforeExit() {
 // Membership controls the bar and alerts. Switching never unloads a page.
 const isRemoved = id => workspace.removed.includes(id);
 const enabledOrder = () => appBar.tabOrder(workspace);
-const hiddenByFocus = id => focusMode && appBar.categoryOf(id) === 'Entertainment';
-const silencedByFocus = id => focusMode && ['Communication', 'Entertainment'].includes(appBar.categoryOf(id));
+const hiddenByFocus = id => mode === 'focus' && appBar.categoryOf(id) === 'Entertainment';
+const silencedByMode = id => mode === 'dnd' ||
+  (mode === 'focus' && ['Communication', 'Entertainment'].includes(appBar.categoryOf(id)));
 const onVisibleBar = id => !isRemoved(id) && !hiddenByFocus(id);
-const canNotify = id => !people.locked && workspaces.allowsNotifications(workspace, id) && !silencedByFocus(id);
+const canNotify = id => !people.locked && workspaces.allowsNotifications(workspace, id) && !silencedByMode(id);
 
 function syncNotifications() {
   for (const account of accounts.values()) {
@@ -237,6 +242,7 @@ function setNotifications(enabled, id) {
 
 function switchWorkspace(id) {
   if (!workspaces.isWorkspace(id) || id === settings.activeWorkspace) return;
+  closeModeMenu();
   settings.activeWorkspace = id;
   workspace = workspaces.current(settings);
   transientStatus = '';
@@ -316,9 +322,17 @@ function refreshBar({ switched = false, updatedApp } = {}) {
   if (switched && !editing) focusSite();
 }
 
-function toggleFocus() {
-  focusMode = !focusMode;
-  refreshBar();
+function setMode(next) {
+  if (!['normal', 'dnd', 'focus'].includes(next) || next === mode || people.locked) return;
+  const filterChanged = mode === 'focus' || next === 'focus';
+  mode = next;
+  // DND only affects notification delivery. Leave playback, saved switches
+  // and the current tab alone unless we enter or leave Focus.
+  if (filterChanged) refreshBar();
+  else {
+    syncNotifications();
+    publish();
+  }
 }
 
 // Restore an app in its group, or at the end of a custom bar. The last site that shows in this
@@ -374,7 +388,8 @@ function getState() {
       setup: editing && settingsPage === 'ai' ? aiSetup() : undefined
     },
     activeId,
-    focusMode,
+    mode,
+    focusMode: mode === 'focus',
     editing,
     settingsPage,
     activeWorkspace: settings.activeWorkspace,
@@ -399,7 +414,7 @@ function publish() {
   if (!win || win.isDestroyed() || people.locked) return;
   win.webContents.send('duo:state', getState());
   const total = orderedAccounts().reduce((sum, account) => sum + account.unread, 0);
-  const title = focusMode ? 'Relay · Focus' : 'Relay';
+  const title = mode === 'focus' ? 'Relay · Focus' : mode === 'dnd' ? 'Relay · Do Not Disturb' : 'Relay';
   const label = accounts.get(activeId)?.label;
   win.setTitle(`${total ? `(${total}) ` : ''}${title}${label ? ' — ' + label : ''}`);
   tray?.setToolTip(`${title}${total ? ` · ${total} unread` : ''}`);
@@ -504,7 +519,7 @@ function layoutViews() {
 
 // Keyboard focus to the open site.
 function focusSite() {
-  if (prompts.current) return;
+  if (prompts.current || finishModeMenu) return;
   const account = accounts.get(activeId);
   if (!account?.ready) return;
   if (account.docked) account.dock.focus();
@@ -532,11 +547,45 @@ function createTipView() {
   tipView.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   tipView.webContents.on('will-navigate', (event) => event.preventDefault());
   win.contentView.addChildView(tipView);
-  return tipView.webContents.loadFile(path.join(__dirname, 'tip.html'));
+  tipView.webContents.on('render-process-gone', () => closeModeMenu());
+  return tipView.webContents.loadURL(TIP_URL);
+}
+
+// The toolbar's own page is underneath the active site. Use the existing
+// transparent tooltip view so a menu can float over it without hiding media.
+async function openModeMenu(x) {
+  if (finishModeMenu || x === null) return closeModeMenu();
+  if (!Number.isFinite(x) || prompts.current || !tipView || tipView.webContents.isDestroyed()) return;
+  const view = tipView;
+  await tipReady;
+  if (view !== tipView || people.locked || prompts.current || finishModeMenu ||
+      view.webContents.isDestroyed() || view.webContents.getURL() !== TIP_URL) return;
+  const [width, height] = win.getContentSize();
+  clearTimeout(tipTimer);
+  const { promise, resolve } = Promise.withResolvers();
+  finishModeMenu = resolve;
+  tipView.setBounds({ x: 0, y: TIP_TOP, width, height: height - TIP_TOP });
+  tipView.setVisible(true);
+  tipView.webContents.focus();
+  tipView.webContents.send('duo:mode-menu', { x, mode, width, theme: activeTheme.id, scheme: frameMode(), motion: settings.themeMotion });
+  return promise;
+}
+
+function closeModeMenu(focus) {
+  if (!finishModeMenu) return;
+  const resolve = finishModeMenu;
+  finishModeMenu = null;
+  if (tipView?.webContents && !tipView.webContents.isDestroyed()) {
+    if (!tipView.webContents.isCrashed()) tipView.webContents.send('duo:mode-menu', null);
+    tipView.setVisible(false);
+  }
+  for (const { dock } of accounts.values()) dock?.cut(null);
+  if (focus && win && !win.isDestroyed()) win.webContents.focus();
+  resolve(focus);
 }
 
 function showTip(tip) {
-  if (tip && prompts.current) return;
+  if (finishModeMenu || (tip && prompts.current)) return;
   clearTimeout(tipTimer);
   if (!tipView || tipView.webContents.isDestroyed()) return;
   tipView.webContents.send('duo:tip', tip);
@@ -575,6 +624,7 @@ async function openExternalApp({ url, title }) {
 
 function switchAccount(id) {
   if (people.locked || prompts.current) return;
+  closeModeMenu();
   const order = tabOrder();
   if (!order.includes(id)) return;
   if (accounts.get(id).external) {
@@ -650,7 +700,7 @@ function dockChanged(account, change) {
     layoutViews();
   }
   // Going from one to the other, the new one can report its focus before the old one's blur.
-  if (change === 'focus') dockInFront = account.id;
+  if (change === 'focus') { dockInFront = account.id; closeModeMenu(); }
   else if (change === 'blur' && dockInFront === account.id) dockInFront = null;
   if (change === 'focus' || change === 'blur') setDockShortcuts(!!dockInFront);
   if (change === 'called') showAccount(account.id);
@@ -714,7 +764,7 @@ function hideToTray() {
     saveSettings();
     tray.displayBalloon({
       iconType: 'info', title: 'Relay is still running',
-      content: 'You’ll keep getting notifications. To quit, right-click this icon and choose Quit.'
+      content: 'To reopen Relay, click this icon. To quit, right-click it and choose Quit.'
     });
   }
 }
@@ -1522,6 +1572,7 @@ function showLock() {
 
 function lockRelay(requested) {
   if (!win || win.isDestroyed() || !people.enabled) return;
+  closeModeMenu();
   if (people.locked) {
     sessionEpoch++;
     people.lock(); // Also cancel an unlock in progress on suspend.
@@ -1530,7 +1581,8 @@ function lockRelay(requested) {
   }
   clearTimeout(savingTimer);
   saveSettings();
-  preferredPerson = typeof requested === 'string' ? requested : people.id;
+  // Only Settings → Switch has already asked which person to unlock.
+  preferredPerson = typeof requested === 'string' ? requested : undefined;
   people.lock();
   sessionEpoch++;
   prompts.cancelAll();
@@ -1561,7 +1613,8 @@ function lockRelay(requested) {
   }
   draining = Promise.all([sessionPersistence.flush(), docks?.finish()]);
   docks = null;
-  editing = focusMode = false;
+  editing = false;
+  mode = 'normal';
   transientStatus = '';
   settingsPage = 'apps';
   activeId = null;
@@ -1576,7 +1629,7 @@ async function openSession() {
   const epoch = sessionEpoch;
   setApplicationMenu();
   for (const definition of ACCOUNTS) createAccount(definition);
-  createTipView().catch((error) => console.error('Could not load the tooltips:', error.message));
+  tipReady = createTipView().catch((error) => console.error('Could not load the tooltips:', error.message));
   layoutViews();
   try {
     await win.loadURL(SHELL_URL);
@@ -1667,12 +1720,12 @@ async function createWindow() {
   win.webContents.on('will-navigate', (event, url) => {
     if (url !== (people.locked ? LOCK_URL : SHELL_URL)) event.preventDefault();
   });
-  win.on('resize', () => { layoutViews(); queueSave(); });
+  win.on('resize', () => { closeModeMenu(); layoutViews(); queueSave(); });
   // Maximizing can settle a moment later, two pixels taller, without another 'resize'.
   win.contentView.on('bounds-changed', layoutViews);
   win.on('move', () => { if (accounts.get(activeId)?.docked) layoutViews(); queueSave(); });
   win.on('show', () => { if (accounts.get(activeId)?.docked) wake(accounts.get(activeId)); layoutViews(); });
-  win.on('hide', () => { prompts.cancelAll(); layoutViews(); });
+  win.on('hide', () => { closeModeMenu(); prompts.cancelAll(); layoutViews(); });
   win.webContents.on('render-process-gone', prompts.cancelAll);
   win.on('restore', layoutViews);
   win.on('maximize', queueSave);
@@ -1684,7 +1737,7 @@ async function createWindow() {
     markSeen();
     updates?.onFocus();
   });
-  win.on('blur', () => { void sessionPersistence.flush(); });
+  win.on('blur', () => { closeModeMenu(); void sessionPersistence.flush(); });
   win.on('minimize', () => { if (people.minimize) lockRelay(); else void sessionPersistence.flush(); });
   const saveForWindowsShutdown = () => {
     quitting = true;
@@ -1700,6 +1753,8 @@ async function createWindow() {
   const closingWindow = win;
   let closePending = false;
   win.on('close', (event) => {
+    // The overlay loses its webContents before the window's 'closed' event.
+    closeModeMenu();
     if (!quitting && (tray || IS_MAC)) {
       // Keep running in the tray so notifications keep arriving.
       event.preventDefault();
@@ -1770,7 +1825,14 @@ function registerIPC() {
   handle('duo:switch', (id) => { switchAccount(id); return getState(); });
   handle('duo:reorder', (ids) => { reorderTabs(ids); return getState(); });
   handle('duo:group-apps', setGroupApps);
-  handle('duo:toggle-focus', toggleFocus);
+  handle('duo:set-mode', setMode);
+  handle('duo:mode-menu', openModeMenu);
+  ipcMain.on('duo:mode-choice', (event, choice, focus) => {
+    if (!finishModeMenu || people.locked || event.sender !== tipView?.webContents ||
+        event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== TIP_URL) return;
+    closeModeMenu(focus === 'next' || focus === 'previous' ? focus : 'button');
+    if (choice) setMode(choice);
+  });
   handle('duo:reload', reloadAccount);
   handle('duo:browse', browse);
   handle('duo:help', showHelp);
@@ -1786,8 +1848,10 @@ function registerIPC() {
   handle('duo:theme-motion', setThemeMotion);
   handle('duo:on-bar', setOnBar);
   // A docked Chrome window covers the tooltips, so it makes room for each one.
-  ipcMain.on('duo:tip-drawn', (event, { x, y, width, height }) => {
-    if (event.sender === tipView?.webContents) accounts.get(activeId)?.dock?.cut({ x, y: TIP_TOP + y, width, height, radius: 8 });
+  ipcMain.on('duo:tip-drawn', (event, { x, y, width, height, menu }) => {
+    if (event.sender === tipView?.webContents && !!finishModeMenu === !!menu) {
+      accounts.get(activeId)?.dock?.cut({ x, y: TIP_TOP + y, width, height, radius: menu ? 16 : 8 });
+    }
   });
   // Sent by service-preload.cjs when a site shows or clicks one of its own notifications.
   ipcMain.on('duo:notification', (event, kind) => {
@@ -1814,6 +1878,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('before-quit', (event) => {
     quitting = true;
+    closeModeMenu();
     prompts.cancelAll();
     if (exitFlushed) return;
     event.preventDefault();

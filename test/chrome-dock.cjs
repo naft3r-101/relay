@@ -31,6 +31,14 @@ async function launch() {
   });
 }
 
+async function chooseMode(mode) {
+  await page.click('#focus-mode');
+  await page.waitForSelector('#focus-mode[aria-expanded=true]');
+  const menu = application.windows().find(w => w.url().endsWith('/tip.html'));
+  await menu.click(`[data-mode-option="${mode}"]`);
+  await page.waitForSelector(`#focus-mode[data-mode="${mode}"][aria-expanded=false]`);
+}
+
 // Every window of the stand-in Chrome, and where Relay's card is, in screen pixels.
 const look = () => application.evaluate(({ BrowserWindow, screen }, { folder, library }) => {
   const koffi = process.mainModule.require(library);
@@ -141,9 +149,9 @@ async function main() {
   assert.match(closed.gmail.error, /was closed/);
   await page.click('#retry');
   await until('Gmail opened again', onScreen('gmail'));
-  await page.click('#focus-mode');
+  await chooseMode('focus');
   await until('Focus closes YouTube and keeps Gmail', (seen) => onScreen('gmail')(seen) && seen.docked.length === 1);
-  await page.click('#focus-mode');
+  await chooseMode('normal');
   await page.click('#tab-youtube');
   await until('YouTube after Focus', (seen) => onScreen('youtube')(seen) && seen.docked.length === 2);
   console.log('PASS a notification brings Gmail forward, a closed window opens again, and Focus closes only YouTube');

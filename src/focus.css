@@ -7,50 +7,73 @@
 @media (max-width: 1150px) {
   #frame-scene { right: 264px; }
 }
+/* The mode label stays readable even at the minimum window width. */
+.app-header:has(#focus-mode[data-mode=dnd]) #frame-scene { margin-right: 38px; }
+.mac .app-header:has(#focus-mode[data-mode=dnd]) #frame-scene { margin-right: 62px; }
+@media (max-width: 1010px) {
+  .toolbar-actions { gap: 2px; }
+  .action-divider { display: none; }
+  .toolbar { gap: 12px; padding-inline: 18px; }
+}
 /* The Mac's system font makes the toolbar a little wider. */
 .mac #frame-scene { margin-right: 24px; }
 
-/* Keep all fourteen tiles clear of the controls at the minimum width. */
-.app-header:has(:nth-child(14 of .account-tab:not([hidden]))) {
-  @media (max-width: 1100px) {
+/* Leave space for the full mode name beside a busy bar. */
+.app-header:has(:nth-child(12 of .account-tab:not([hidden]))) {
+  @media (max-width: 1140px) {
     .tab-divider { margin-inline: 4px; }
   }
-  @media (max-width: 1360px) {
+  @media (max-width: 1410px) {
     .session-note { display: none; }
     #frame-scene { right: 342px; }
   }
-  @media (max-width: 1170px) {
+  @media (max-width: 1210px) {
     .help-button { width: 34px; padding: 0; border: none; background: transparent; }
     .help-button span { position: absolute; clip-path: inset(50%); }
     #frame-scene { right: 264px; }
   }
-  #frame-scene { left: min(810px, 72vw); }
+  #frame-scene { left: min(805px, 68vw); }
 }
 
 #focus-mode {
-  display: flex;
+  display: inline-flex;
   justify-content: center;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   height: 34px;
-  min-width: 105px;
-  padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--ink) 17%, transparent);
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--surface) 72%, var(--frame));
-  font-size: 12px;
-  font-weight: 600;
+  min-width: 94px;
+  padding: 0 6px;
+  white-space: nowrap;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
   color: var(--ink);
+  font-size: 12px;
+  font-weight: 550;
 }
-#focus-mode svg { width: 17px; height: 17px; stroke-width: 1.9; }
-#focus-mode:hover, #focus-apps:hover { border-color: var(--control); }
-#focus-mode[aria-pressed=true], #focus-exit {
+#focus-mode svg { width: 17px; height: 17px; stroke-width: 1.75; }
+#focus-mode[data-mode=dnd] svg:first-child {
+  fill: light-dark(#9b691c, #f4d897);
+  stroke: none;
+}
+#focus-mode[data-mode=focus] svg:first-child { color: var(--control); }
+#focus-mode .mode-chevron { width: 13px; height: 13px; opacity: .7; stroke-width: 2; }
+.motion #focus-mode .mode-chevron { transition: transform .16s var(--settle); }
+#focus-mode[aria-expanded=true] .mode-chevron { transform: rotate(180deg); }
+#focus-mode:hover, #focus-mode[aria-expanded=true] {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+#focus-mode:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: -1px;
+}
+#focus-apps:hover { border-color: var(--control); }
+#focus-exit {
   color: var(--on-control);
   background: var(--control);
   border-color: transparent;
 }
-#focus-mode[aria-pressed=true] circle { fill: currentColor; }
-#focus-mode[aria-pressed=true]:hover, #focus-exit:hover {
+#focus-exit:hover {
   background: color-mix(in srgb, var(--control) 87%, var(--ink));
 }
 #focus-status { color: var(--ink); font-weight: 600; }

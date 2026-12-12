@@ -163,6 +163,13 @@
 }
 #choices button:only-child { width: 360px; font-size: 20px; }
 #choices button:only-child .person-avatar { width: 86px; outline: none; }
+/* Keep portraits in place as the prompt gives way to the PIN field. */
+#choose-profile {
+  min-height: 112px; margin: 0; padding-top: 8px;
+  font-size: 16px; font-weight: 550; letter-spacing: -.25px;
+}
+#choices:not(:has([aria-pressed=true])) button { color: var(--text); }
+#choices:not(:has([aria-pressed=true])) .person-avatar { opacity: 1; }
 .locked form { position: relative; width: 252px; margin: auto; }
 .pin-entry {
   display: grid; position: relative; justify-items: center; gap: 12px;
@@ -183,6 +190,10 @@
 }
 #pin-dots i { width: 13px; height: 13px; border: 1.5px solid currentColor; border-radius: 50%; }
 #unlock-pin:focus + #pin-dots { color: var(--text); }
+#unlock-pin:focus + #pin-dots i:nth-child(1 of :not(.filled))::after {
+  content: ""; display: block; height: 2px; margin-top: 17px; border-radius: 2px;
+  background: var(--landscape);
+}
 #pin-dots .filled { background: var(--text); border-color: var(--text); }
 #unlock-pin:disabled { cursor: wait; }
 #unlock-error, .locked #reset-error { font-size: 13px; color: light-dark(#ab3832, #ffb4a8); margin: 12px 0 0; }

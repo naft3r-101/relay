@@ -1,5 +1,6 @@
 'use strict';
 const choices = document.getElementById('choices');
+const chooseProfile = document.getElementById('choose-profile');
 const input = document.getElementById('unlock-pin');
 const error = document.getElementById('unlock-error');
 const submit = document.getElementById('unlock');
@@ -51,19 +52,21 @@ function setLongPin(on) {
 }
 legacy.onclick = () => setLongPin(submit.hidden);
 function select(button) {
-  if (input.disabled || resetSubmit.disabled) return;
+  selected = button?.dataset.id;
   closeReset();
-  selected = button.dataset.id;
+  chooseProfile.hidden = !!selected;
   for (const choice of choices.children) choice.setAttribute('aria-pressed', String(button === choice));
-  document.body.dataset.color = button.firstElementChild.dataset.color;
-  legacy.hidden = !button.hasAttribute('data-legacy');
+  document.body.dataset.color = button?.firstElementChild.dataset.color ?? '0';
+  legacy.hidden = !button?.hasAttribute('data-legacy');
   setLongPin(false);
 }
-window.gate.onReset(() => {
-  closeReset();
-  reset();
-  focusPin();
-});
+// Only a single profile or an explicit Switch from Sessions skips the chooser.
+function startEntry(preferred) {
+  const buttons = choices.children;
+  if (!buttons.length) return;
+  select(buttons.length === 1 ? buttons[0] : Array.from(buttons).find(b => b.dataset.id === preferred));
+}
+window.gate.onReset(() => startEntry());
 window.gate.list().then(({ people, preferred }) => {
   people.forEach(({ id, name, legacy }, index) => {
     const button = document.createElement('button');
@@ -79,10 +82,15 @@ window.gate.list().then(({ people, preferred }) => {
     label.textContent = name;
     button.title = name;
     button.append(avatar, label);
-    button.onclick = () => select(button);
+    if (people.length === 1) button.tabIndex = -1;
+    button.onclick = () => {
+      if (input.disabled || resetSubmit.disabled) return;
+      if (id === selected && resetForm.hidden) return focusPin();
+      select(button);
+    };
     choices.append(button);
   });
-  select(Array.from(choices.children).find(button => button.dataset.id === preferred) || choices.firstElementChild);
+  startEntry(preferred);
 });
 
 async function unlock() {
@@ -97,7 +105,7 @@ async function unlock() {
   }
   if (!message) return; // The session replaces this document.
   reset();
-  error.textContent = message;
+  if (selected) error.textContent = message;
   input.disabled = submit.disabled = legacy.disabled = forgot.disabled = false;
   focusPin();
 }
@@ -118,7 +126,7 @@ function closeReset() {
   resetForm.reset();
   resetError.textContent = '';
   resetForm.hidden = true;
-  unlockForm.hidden = false;
+  unlockForm.hidden = !selected;
 }
 // The normal profile timer is inactive while locked. Clear an unfinished
 // reset if the person leaves the window or stops entering credentials.

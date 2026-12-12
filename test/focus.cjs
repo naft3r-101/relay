@@ -34,13 +34,18 @@ async function launch() {
   });
   page = application.windows().find(w => w.url().endsWith('/index.html')) ||
     await application.waitForEvent('window', w => w.url().endsWith('/index.html'));
+  await application.evaluate(({ webContents }) => {
+    const menu = webContents.getAllWebContents().find(w => w.getURL().endsWith('/tip.html'));
+    menu?.setBackgroundThrottling(false);
+  });
   page.setDefaultTimeout(15000);
   page.on('pageerror', error => errors.push(error.stack));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   await page.waitForFunction(async () => {
     const s = await window.duo.getState();
     return innerWidth <= 960 && s.accounts.some(a => a.id === s.activeId && a.ready)
-      && s.accounts.every(a => a.lazy || a.external || a.docked || a.ready) && document.querySelector('.account-tab[aria-keyshortcuts]');
+      && s.accounts.every(a => a.lazy || a.external || a.docked || a.ready) && document.querySelector('.account-tab[aria-keyshortcuts]')
+      && [...document.querySelectorAll('.account-tab:not([hidden])')].map(t => t.dataset.account).join() === s.accounts.map(a => a.id).join();
   });
 }
 
@@ -61,16 +66,37 @@ const visibleSites = async () => Object.entries(await views()).filter(([, view])
 const waitForCount = (id, count) => page.waitForFunction(({ id, count }) =>
   document.getElementById('tab-' + id).ariaLabel.endsWith(count + ' unread'), { id, count });
 
-async function focus(enabled) {
+async function openModeMenu() {
+  const { mode } = await state();
+  const tip = application.windows().find(w => w.url().endsWith('/tip.html'));
+  assert.ok(tip, 'Mode menu has its own overlay above the sites');
   await page.click('#focus-mode');
-  await page.waitForSelector(`#focus-mode[aria-pressed="${enabled}"]`);
-  assert.equal((await state()).focusMode, enabled);
-  assert.equal(await page.isVisible('#focus-status'), enabled);
-  assert.equal(await page.isVisible('#switch-hint'), !enabled);
+  await page.waitForSelector('#focus-mode[aria-expanded=true]');
+  const options = tip.locator('#mode-menu [data-mode-option]');
+  await tip.waitForSelector(`#mode-menu [data-mode-option="${mode}"][aria-checked=true]`);
+  assert.deepEqual(await options.evaluateAll(items => items.map(item => item.dataset.modeOption).sort()), ['dnd', 'focus', 'normal']);
+  assert.equal(await tip.locator('#mode-menu [aria-checked=true]').count(), 1);
+  return tip;
+}
+
+async function checkMode(mode) {
+  await page.waitForSelector(`#focus-mode[aria-expanded=false][data-mode="${mode}"]`);
+  const s = await state();
+  assert.equal(s.mode, mode);
+  assert.equal(s.focusMode, mode === 'focus');
+  assert.equal(await page.isVisible('#focus-status'), mode !== 'normal');
+  assert.equal(await page.isVisible('#switch-hint'), mode === 'normal');
   assert.equal(await page.locator('#app-version').textContent(), `Relay v${version}`);
   const label = await page.locator('#app-version').boundingBox();
   assert.ok(label && label.x + label.width <= await page.evaluate(() => innerWidth));
 }
+
+async function chooseMode(mode) {
+  const tip = await openModeMenu();
+  await tip.locator(`#mode-menu [data-mode-option="${mode}"]`).click();
+  await checkMode(mode);
+}
+const focus = enabled => chooseMode(enabled ? 'focus' : 'normal');
 
 async function checkBar(ids, selected) {
   const s = await state();
@@ -96,7 +122,7 @@ async function checkBar(ids, selected) {
   assert.equal(layout.panel.top, 88);
   assert.ok(layout.tabs.every(t => t.width === (ids.length >= 12 && layout.width <= 1100 ? 40 : 44) && t.right < layout.gear.left && t.bottom < layout.panel.top));
   assert.ok(layout.gear.right < layout.actions.left && layout.actions.right <= layout.width);
-  assert.ok(layout.scene.right <= layout.actions.left + 1, 'Artwork stays clear of the toolbar');
+  assert.ok(layout.scene.right <= layout.actions.left + 1, `Artwork ends at ${layout.scene.right}, controls start at ${layout.actions.left} at ${layout.width}px`);
   assert.ok(layout.focus.width >= 80 && layout.focus.top >= 40 && layout.focus.bottom < layout.panel.top);
   const shortcuts = await application.evaluate(({ Menu }) => Menu.getApplicationMenu().items
     .find(item => item.label === 'File').submenu.items.filter(item => item.accelerator && !item.role).map(item => item.label)); // A Mac also has Close Window there.
@@ -170,6 +196,50 @@ async function queueSiteAlerts() {
   }
 }
 
+async function checkDnd(grouped) {
+  const before = await alerts();
+  const original = await state();
+  const preferences = s => [s.notifications, s.apps.map(a => [a.id, a.notifications])];
+  const loaded = original.accounts.filter(a => a.ready && !a.external && !a.docked);
+  const permissions = () => Promise.all(loaded.map(a => site(a.id, 'Notification.permission')));
+  const allowed = await permissions();
+
+  // An alert queued in Normal must stay cancelled even after a quick return to Normal.
+  await site('linkedin', "document.title = '(2) Before DND'");
+  await waitForCount('linkedin', 2);
+  await chooseMode('dnd');
+  await chooseMode('normal');
+  await site('linkedin', "document.title = '(2) Still unread'");
+  await page.waitForTimeout(3000);
+  assert.deepEqual(await alerts(), before);
+
+  await chooseMode('dnd');
+  await page.evaluate(() => window.duo.setMode('invalid'));
+  await checkMode('dnd');
+  await checkBar(grouped, 'twitch');
+  assert.deepEqual(await visibleSites(), ['twitch']);
+  assert.equal((await views()).twitch.muted, false);
+  assert.equal(await site('twitch', 'window.playback'), 123);
+  assert.deepEqual(preferences(await state()), preferences(original));
+  assert.deepEqual(await permissions(), loaded.map(() => 'denied'));
+  assert.equal(await site('business', 'Notification.requestPermission()'), 'denied');
+  await site('linkedin', "document.title = '(3) Work message'");
+  await site('telegram', 'navigator.setAppBadge(14)');
+  await waitForCount('linkedin', 3);
+  await waitForCount('telegram', 14);
+  assert.equal(await page.textContent('#unread-telegram'), '9+');
+  await page.waitForTimeout(3000);
+  assert.deepEqual(await alerts(), before);
+  await chooseMode('normal');
+  assert.deepEqual(await permissions(), allowed);
+  await site('linkedin', "document.title = '(3) Still unread'");
+  await site('telegram', 'navigator.setAppBadge(14)');
+  await page.waitForTimeout(3000);
+  assert.deepEqual(await alerts(), before);
+  assert.deepEqual(preferences(await state()), preferences(original));
+  console.log('PASS DND silences queued and new desktop alerts, preserves badges, tabs and settings, and never replays missed alerts');
+}
+
 async function checkCustomBar(file) {
   const order = ['twitch', 'personal', 'youtube', 'business', 'kick', 'telegram'];
   const removed = Object.keys(partitions).filter(id => !order.includes(id));
@@ -199,6 +269,8 @@ async function checkCustomBar(file) {
   await focus(false);
   const updated = ['twitch', 'business', 'youtube', 'personal', 'kick', 'discord'];
   await checkBar(updated, 'personal');
+  await chooseMode('dnd');
+  await checkBar(updated, 'personal');
   await application.close();
   application = null;
   const saved = JSON.parse(await fs.readFile(file, 'utf8'));
@@ -207,6 +279,8 @@ async function checkCustomBar(file) {
   assert.equal(saved.groupApps, false);
   assert.deepEqual(saved.mutedApps, ['business']);
   assert.equal(saved.notifications, true);
+  assert.equal(saved.mode, undefined);
+  assert.equal(saved.focusMode, undefined);
   console.log('PASS ungrouped order, preserved Work mute, shortcuts and edits with hidden slots intact');
 }
 
@@ -223,6 +297,7 @@ async function checkEntertainmentOnly(file) {
   await screenshot('focus-empty');
   await page.click('#focus-exit');
   await page.waitForSelector('#tab-kick[aria-selected=true]');
+  await checkMode('normal');
   await checkBar(['kick'], 'kick');
   assert.equal(await site('kick', 'Notification.permission'), 'denied');
   await focus(true);
@@ -259,12 +334,28 @@ async function checkEntertainmentOnly(file) {
   await launch();
   await checkBar(grouped, 'twitch');
   assert.equal((await state()).focusMode, false);
+  const tip = await openModeMenu();
+  await tip.keyboard.press('ArrowUp');
+  assert.equal(await tip.evaluate(() => document.activeElement.dataset.modeOption), 'focus');
+  await tip.keyboard.press('Escape');
+  await checkMode('normal');
+  await page.locator('#focus-mode').press('ArrowDown');
+  await tip.waitForSelector('#mode-menu [data-mode-option=normal]:focus');
+  await tip.keyboard.press('ArrowDown');
+  await tip.keyboard.press('Enter');
+  await checkMode('dnd');
+  await screenshot('mode-dnd');
+  await openModeMenu();
+  await tip.mouse.click(8, 60);
+  await checkMode('dnd');
+  console.log('PASS keyboard navigation, Escape, Enter and outside click');
   // The wider toolbar adds the session note and a full Linking help label.
-  for (const width of [1380, 1151, 960]) {
+  for (const width of [1411, 1380, 1211, 1151, 1101, 1011, 960]) {
     await application.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setSize(width, 680), width);
     await page.waitForFunction(width => innerWidth === width, width);
     await checkBar(grouped, 'twitch');
   }
+  await chooseMode('normal');
   await site('twitch', "localStorage.setItem('login', 'fixture'); window.playback = 123");
   await focus(true);
   await checkBar(grouped.slice(0, 11), 'business');
@@ -288,12 +379,19 @@ async function checkEntertainmentOnly(file) {
   assert.equal((await state()).accounts.find(a => a.id === 'kick').ready, false);
   console.log('PASS 960×680 grouped layout, hidden active tab, Settings and live media restoration');
   await checkAlerts();
+  await checkDnd(grouped);
 
   await queueSiteAlerts();
   await focus(true);
   assert.equal(await site('personal', 'pending.closed'), true);
   assert.equal(await site('business', 'pending.closed'), false);
   console.log('PASS a pending site alert closes for Personal and stays open for Business');
+  await chooseMode('dnd');
+  await checkBar(grouped, 'twitch');
+  assert.equal(await site('business', 'pending.closed'), true);
+  await focus(true);
+  await checkBar(grouped.slice(0, 11), 'business');
+  console.log('PASS switching from Focus to DND cancels pending Work alerts, and switching back reapplies the Focus filter');
   await page.click('#tab-messenger');
   await focus(false);
   await checkBar(grouped, 'messenger');
@@ -304,14 +402,16 @@ async function checkEntertainmentOnly(file) {
   const saved = JSON.parse(await fs.readFile(file, 'utf8'));
   for (const [key, value] of Object.entries(initial)) assert.deepEqual(saved[key], value, key);
   assert.deepEqual(saved.removed, []); // Initialized by Workspaces, unchanged by Focus.
-  for (const key of ['order', 'focusMode']) assert.equal(saved[key], undefined, key);
+  for (const key of ['order', 'focusMode', 'mode']) assert.equal(saved[key], undefined, key);
   await launch();
   await checkBar(grouped, 'twitch');
   assert.equal(await site('twitch', "localStorage.getItem('login')"), 'fixture');
   assert.equal((await state()).focusMode, false);
   console.log('PASS explicit tab choice, original preferences and temporary profile login across restart');
+  await openModeMenu();
   await application.close();
   application = null;
+  console.log('PASS quitting with the menu open');
   await checkCustomBar(file);
   await checkEntertainmentOnly(file);
   assert.deepEqual(errors, []);

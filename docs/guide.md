@@ -6,11 +6,11 @@
 
 ## Install
 
-- **Windows x64** — Download the `Relay-Setup-2.9.4.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
+- **Windows x64** — Download the `Relay-Setup-2.9.5.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
 - **Apple silicon** — [Build the disk image](build.md) on a Mac. Open the resulting DMG and drag Relay into Applications. The default build is unnotarized.
 - **From source** — Run `npm ci` and `npm start` in the repository. This uses a separate development profile. You’ll sign in again even if you use the installed app.
 
-The Windows 2.9.4 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.9.4.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
+The Windows 2.9.5 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.9.5.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
 
 ## Updates
 
@@ -46,9 +46,11 @@ Gmail and YouTube normally use your existing Chrome sign-in in the installed Win
 
 ## Sessions and PINs
 
-Click **Set PIN** in the title bar or open **Settings → Sessions**. Enter your name, choose a four-digit PIN and set the auto-lock timer. When you set or change a PIN, Relay moves to the next PIN field after four digits. On the lock screen, start typing without clicking the dots. The fourth digit submits your PIN automatically. Your first profile keeps your existing Relay accounts. After unlocking, choose **Add person** for a separate set of logins, workspaces and settings. Each person should choose a different PIN and set up their own recovery code.
+Click **Set PIN** in the title bar or open **Settings → Sessions**. Enter your name, choose a four-digit PIN and set the auto-lock timer. When you set or change a PIN, Relay moves to the next PIN field after four digits. Your first profile keeps your existing Relay accounts. After unlocking, choose **Add person** for a separate set of logins, workspaces and settings. Each person should choose a different PIN and set up their own recovery code.
 
-Click **Lock** in the title bar, choose **Lock now** in Sessions, click your name in the footer, or press **Ctrl+Shift+L** (**⌘⇧L** on Mac). Choose a profile and enter its PIN to unlock. The default timer is five minutes of computer inactivity. You can change that timer and whether minimizing or closing to the tray locks Relay. Startup, sleep and screen lock always require the PIN. Locking closes the app pages and stops playback, so save drafts first. Saved sign-ins remain in each profile.
+Click **Lock** in the title bar, choose **Lock now** in Sessions, click your name in the footer, or press **Ctrl+Shift+L** (**⌘⇧L** on Mac). The default timer is five minutes of computer inactivity. You can change that timer and whether minimizing or closing to the tray locks Relay. Startup, sleep and screen lock always require the PIN. Locking closes the app pages and stops playback, so save drafts first. Saved sign-ins remain in each profile.
+
+With one profile, **Type your PIN** appears immediately. Start typing without clicking. With multiple profiles, choose your name to see the PIN dots and the **Forgot PIN?** button. The fourth digit submits automatically. Choosing **Switch** in Sessions takes you straight to that person’s PIN.
 
 In **Settings → Sessions → Auto-lock when computer is idle**, each profile can choose a delay from 30 seconds to 30 minutes, or **Never**. The timer measures inactivity across the computer. Minimize and tray locking are on by default. Use **Edit PIN** to change your own PIN. You can turn off PIN protection when there’s only one profile.
 
@@ -76,9 +78,13 @@ Open the **Settings** gear at the end of the bar and choose **Apps** to add or r
 
 New profiles start with **Group by category** on. **Communication** includes Personal WhatsApp, Messenger, Instagram, Telegram and Discord. **Work** includes Business WhatsApp and LinkedIn. **Mail** includes Gmail, Yahoo Mail and Outlook. **Shopping** includes Amazon. **Entertainment** includes YouTube, Twitch and Kick. Thin lines separate groups on the bar. **Settings → Apps** shows the category names, even for groups with no apps on the bar.
 
-Click **Focus** on the toolbar to hide and mute Entertainment (YouTube closes) and silence desktop notifications from Communication and Entertainment. Work and Mail alerts follow your usual settings. Unread counts keep updating, even with grouping off. If your current tab disappears, Relay shows a Work app first, then another visible app if needed. If you only have Entertainment enabled, you can choose apps or exit Focus from the empty view.
+The toolbar shows your current mode. Open **Normal** beside Settings to choose a mode. Use the arrow keys and **Enter** to select, or **Esc** to cancel.
 
-Focus stays on as you switch workspaces. Click **Exit Focus** to return to the current workspace’s full bar. Relay restores the hidden tab unless you chose another tab. Any changes to your app list or order stay in place. Silenced alerts stay quiet after you exit. Locking or quitting Relay ends Focus.
+- **Normal** follows the active workspace’s saved alert settings.
+- **Do Not Disturb** pauses desktop alerts from Relay. Tabs, playback and unread badges stay available. It does not control alerts from Chrome or other apps.
+- **Focus** hides and mutes Entertainment (YouTube closes) and pauses Communication and Entertainment alerts. Work and Mail follow your usual settings. If your current tab disappears, Relay shows a Work app first, then another visible app. If only Entertainment is enabled, choose apps or exit Focus from the empty view.
+
+The mode stays in effect across workspaces. Choose **Normal** to return to your saved settings. Leaving Focus restores the hidden tab unless you chose another one. Relay keeps edits to your app list and order. Paused alerts do not replay. Locking or quitting resets the mode to Normal.
 
 If your saved order mixes categories, Relay keeps it. Turn on **Group by category** to see related apps together, then turn it off to go back to your arrangement. Drag tabs within a group to reorder them. Moving a tab across categories switches the bar to custom order. From the keyboard, focus a tab and press **Ctrl+Shift+← / →**, or use **More options → Move tab left / right** for the open tab. Relay saves the order, and **Ctrl+1** to **Ctrl+9** follow it.
 

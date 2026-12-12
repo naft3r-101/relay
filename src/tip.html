@@ -3,11 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'" />
-    <title>Tooltip</title>
+    <title>Relay toolbar</title>
+    <link rel="stylesheet" href="themes.css" />
     <link rel="stylesheet" href="tip.css" />
   </head>
-  <body aria-hidden="true">
-    <div class="tip" id="tip"><span class="name" id="name"></span><span class="note" id="note"></span><span class="keys" id="keys"></span></div>
+  <body>
+    <div class="tip" id="tip" aria-hidden="true"><span class="name" id="name"></span><span class="note" id="note"></span><span class="keys" id="keys"></span></div>
+    <div id="mode-menu" role="menu" aria-label="Mode" hidden>
+      <div class="mode-heading" aria-hidden="true">Mode</div>
+    </div>
+    <script src="modes.js"></script>
     <script src="tip.js"></script>
   </body>
 </html>

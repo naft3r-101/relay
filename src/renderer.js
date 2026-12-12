@@ -70,7 +70,7 @@ function renderVersion({ appVersion, update }) {
 function render(next) {
   renderVersion(next);
   renderPrompt(next.prompt);
-  if (state && (state.activeWorkspace !== next.activeWorkspace || state.focusMode !== next.focusMode)) {
+  if (state && (state.activeWorkspace !== next.activeWorkspace || state.mode !== next.mode)) {
     hideTip();
     if (drag) {
       drag.tab.classList.remove('dragging');
@@ -86,12 +86,17 @@ function render(next) {
   // Only an intentionally empty bar can render without a selected app.
   if (!active && state.activeId !== null) return;
   const order = state.accounts.map((account) => account.id);
-  $('focus-mode').setAttribute('aria-pressed', String(state.focusMode));
-  $('focus-mode').setAttribute('aria-description', state.focusMode
-    ? 'Restore hidden apps and personal alerts' : 'Hide Entertainment and silence personal alerts');
-  $('focus-mode').querySelector('span').textContent = state.focusMode ? 'Exit Focus' : 'Focus';
-  $('focus-status').hidden = !state.focusMode;
-  $('switch-hint').hidden = state.focusMode;
+  if (previous?.mode !== state.mode) {
+    const button = $('focus-mode');
+    const { label, icon } = relayModes[state.mode];
+    button.dataset.mode = state.mode;
+    button.setAttribute('aria-label', 'Mode, ' + label);
+    button.querySelector('.mode-label').textContent = label;
+    button.querySelector('path').setAttribute('d', icon);
+    $('focus-status').textContent = state.mode === 'dnd' ? 'Do Not Disturb · Alerts paused' : 'Focus · Personal alerts silenced';
+    $('focus-status').hidden = state.mode === 'normal';
+    $('switch-hint').hidden = state.mode !== 'normal';
+  }
   $('focus-empty').hidden = state.editing || !!active;
   $('reload').disabled = !active;
   $('shopping-nav').hidden = !state.shopping;
@@ -389,11 +394,13 @@ function appSwitch({ id, title, external }, prefix) {
 function renderNotifications() {
   $('notifications-title').textContent = workspaceName() + ' notifications';
   $('allow-notifications').setAttribute('aria-checked', String(state.notifications));
+  const help = {
+    dnd: 'Do Not Disturb pauses all Relay alerts. Your choices are saved for Normal mode.',
+    focus: 'Focus silences personal and entertainment alerts without changing these switches.',
+    normal: 'Only apps in this workspace can notify you. Unread badges stay on.'
+  };
   $('notification-help').textContent = state.notifications
-    ? state.focusMode
-      ? 'Focus silences personal and entertainment alerts without changing these switches.'
-      : 'Only apps in this workspace can notify you. Unread badges stay on.'
-    : 'Desktop alerts are off. Your app choices and unread badges are saved.';
+    ? help[state.mode] : 'Desktop alerts are off. Your app choices and unread badges are saved.';
   // An external app's alerts come from Chrome, not Relay.
   for (const app of state.apps.filter(app => !app.external && !app.docked)) {
     const { id, onBar, notifications } = app;
@@ -444,7 +451,6 @@ function tipContent(button) {
   if (button.id === 'reload') return { name: 'Reload this tab', keys: shortcutKeys('R') };
   if (button.id === 'menu') return { name: 'More options', keys: [] };
   if (button.id === 'edit') return { name: 'Settings', keys: [] };
-  if (button.id === 'focus-mode') return { name: button.getAttribute('aria-description'), keys: [] };
   // In a wide window this button spells out its own name.
   return button.id === 'help' && matchMedia('(max-width:1150px)').matches ? { name: 'Linking help', keys: [] } : null;
 }
@@ -568,7 +574,7 @@ for (const tab of tablist.querySelectorAll('[data-account]')) {
     run(async () => { if (!external) await window.duo.switchAccount(nextId); $(`tab-${nextId}`).focus(); });
   });
 }
-for (const button of document.querySelectorAll('.account-tab, .settings-button, .icon-button, .help-button, #focus-mode')) {
+for (const button of document.querySelectorAll('.account-tab, .settings-button, .icon-button, .help-button')) {
   button.addEventListener('pointerenter', () => showTip(button));
   button.addEventListener('pointerleave', () => hideTip(TIP_LINGER));
   button.addEventListener('pointerdown', () => hideTip());
@@ -579,7 +585,8 @@ window.addEventListener('blur', () => hideTip());
 window.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || $('relay-dialog').open) return;
   hideTip();
-  if (state?.editing) run(closeSettings);
+  if (modeButton.ariaExpanded === 'true') run(() => window.duo.modeMenu(null));
+  else if (state?.editing) run(closeSettings);
 });
 $('reload').addEventListener('click', () => run(() => window.duo.reload()));
 $('shopping-back').addEventListener('click', () => run(() => window.duo.browse(-1)));
@@ -605,8 +612,31 @@ for (const id of ['app-version', 'update-notice']) {
 }
 $('sessions-page').addEventListener('click', () => run(() => window.duo.edit(true, 'sessions')));
 $('allow-notifications').addEventListener('click', () => run(() => window.duo.setNotifications(!state.notifications)));
-$('focus-mode').addEventListener('click', () => run(() => window.duo.toggleFocus()));
-$('focus-exit').addEventListener('click', () => run(() => window.duo.toggleFocus()));
+const modeButton = $('focus-mode');
+async function showModePicker() {
+  if (modeButton.ariaExpanded === 'true') return window.duo.modeMenu(null);
+  hideTip();
+  const box = modeButton.getBoundingClientRect();
+  modeButton.ariaExpanded = 'true';
+  try {
+    const focus = await window.duo.modeMenu(box.left + box.width / 2);
+    if (focus === 'previous') $('edit').focus();
+    else if (focus === 'next') ($('reload').disabled ? $('help') : $('reload')).focus();
+    else if (focus === 'button') modeButton.focus();
+  } finally {
+    modeButton.ariaExpanded = 'false';
+  }
+}
+modeButton.addEventListener('click', () => run(showModePicker));
+modeButton.addEventListener('keydown', event => {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+  event.preventDefault();
+  if (!event.repeat) run(showModePicker);
+});
+document.addEventListener('pointerdown', event => {
+  if (modeButton.ariaExpanded === 'true' && !modeButton.contains(event.target)) run(() => window.duo.modeMenu(null));
+});
+$('focus-exit').addEventListener('click', () => run(() => window.duo.setMode('normal')));
 $('focus-apps').addEventListener('click', () => run(() => window.duo.edit(true, 'apps')));
 $('apps-page').addEventListener('click', () => run(() => window.duo.edit(true, 'apps')));
 $('themes-page').addEventListener('click', () => run(() => window.duo.edit(true, 'themes')));

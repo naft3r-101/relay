@@ -58,8 +58,22 @@ async function locked() {
   }),[0,'Relay · Locked',false]);
   assert.equal(await page.evaluate(()=>typeof window.duo),'undefined');
 }
+async function chooseProfile(name) {
+  assert.ok(await page.isVisible('#choose-profile'));
+  assert.equal(await page.innerText('#choose-profile'), 'Choose a profile');
+  assert.equal(await page.locator('#choices button[aria-pressed=true]').count(), 0);
+  assert.ok(await page.isHidden('#pin-dots'));
+  assert.ok(await page.isHidden('#forgot-pin'));
+  await page.click(`#choices button[aria-label="${name}"]`);
+  assert.equal(await page.getAttribute('#choices [aria-pressed=true]', 'aria-label'), name);
+  assert.equal(await page.inputValue('#unlock-pin'), '');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'unlock-pin');
+}
 async function unlock(pin) {
   await page.waitForSelector('#choices button[aria-pressed=true]');
+  assert.ok(await page.isHidden('#choose-profile'));
+  assert.ok(await page.isVisible('#pin-dots'));
+  assert.ok(await page.isVisible('#forgot-pin'));
   assert.equal(await page.evaluate(()=>document.activeElement.id), 'unlock-pin');
   await page.keyboard.type(pin);
   await ready();
@@ -93,8 +107,12 @@ async function enter(name,pin,old,setupIdle) {
   await enter('Alex','0123',undefined,'120');
   await locked();
   await shot('single');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'unlock-pin');
+  await page.keyboard.press('0');
+  assert.equal(await page.inputValue('#unlock-pin'), '0', 'one profile accepts the first digit without a click');
+  await page.keyboard.press('Backspace');
   await page.mouse.click(80, 120); // The lock screen background can take focus on restore.
-  assert.notEqual(await page.evaluate(() => document.activeElement.id), 'unlock-pin');
+  await page.evaluate(() => document.getElementById('unlock-pin').blur());
   await page.keyboard.press('Control+2');
   assert.equal(await page.inputValue('#unlock-pin'), '');
   await page.keyboard.press('1');
@@ -124,7 +142,12 @@ async function enter(name,pin,old,setupIdle) {
   assert.equal(await page.inputValue('#idle-seconds'),'120');
   await page.click('#lock-now');
   await locked();
+  await application.close();
+  application = null;
+  await start();
+  await locked();
   await unlock('0123');
+  console.log('PASS one profile accepts a PIN without a click on setup, relock and restart');
   console.log('PASS toolbar opens PIN setup, remembers the chosen timer and locks directly once protected, as does Lock now');
   await settings();
   await page.click('#add-person');
@@ -151,6 +174,9 @@ async function enter(name,pin,old,setupIdle) {
   await shot('locked-dark');
   await application.evaluate(()=>{globalThis.testIdle=0;});
   await page.keyboard.type('43');
+  assert.equal(await page.inputValue('#unlock-pin'), '', 'typing before choosing a profile must be ignored');
+  await chooseProfile('Jamie');
+  await page.keyboard.type('43');
   await page.evaluate(() => {
     document.getElementById('unlock-pin').blur();
     window.dispatchEvent(new Event('focus'));
@@ -160,6 +186,7 @@ async function enter(name,pin,old,setupIdle) {
   await page.click('#choices button[aria-label=Alex]');
   assert.equal(await page.inputValue('#unlock-pin'), '');
   await unlock('0123');
+  console.log('PASS shared locks hide PIN entry and recovery until selection, switching clears partial digits');
   assert.equal(await site("localStorage.getItem('person')"),'first');
   assert.equal((await state()).theme,'light');
   assert.equal((await state()).sessions.idle,120);
@@ -173,10 +200,12 @@ async function enter(name,pin,old,setupIdle) {
   await page.waitForFunction(async()=> (await window.duo.getState()).sessions.minimize);
   await application.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].emit('minimize'));
   await locked();
+  await chooseProfile('Alex');
   await unlock('0123');
   await application.evaluate(({Menu})=>Menu.getApplicationMenu().items.find(i=>i.label==='File').submenu.items
     .find(item=>item.accelerator==='CmdOrCtrl+Shift+L').click());
   await locked();
+  await chooseProfile('Alex');
   await unlock('0123');
   assert.equal(await application.evaluate(({BrowserWindow})=>{
     let handled = false;
@@ -186,6 +215,7 @@ async function enter(name,pin,old,setupIdle) {
     return handled;
   }),true);
   await locked();
+  await chooseProfile('Alex');
   await unlock('0123');
   console.log('PASS optional minimize lock, keyboard menu command and shortcut from inside a tab');
   await application.evaluate(({powerMonitor})=>powerMonitor.emit('lock-screen'));
@@ -194,13 +224,14 @@ async function enter(name,pin,old,setupIdle) {
   application=null;
   await start();
   await locked();
-  await page.click('#choices button[aria-label=Jamie]');
+  await chooseProfile('Jamie');
   await unlock('4321');
   assert.equal(await site("localStorage.getItem('person')"),'second');
   assert.equal((await state()).theme,'dark');
   assert.equal((await state()).sessions.idle,30);
   await application.evaluate(({powerMonitor})=>powerMonitor.emit('suspend'));
   await locked();
+  await chooseProfile('Jamie');
   await unlock('4321');
   await page.click('#quick-lock');
   await locked();

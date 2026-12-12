@@ -74,6 +74,17 @@ async function choose(id) {
   await page.waitForSelector('[data-workspace=' + id + '][aria-pressed=true]');
 }
 
+async function chooseMode(mode) {
+  await page.click('#focus-mode');
+  await page.waitForSelector('#focus-mode[aria-expanded=true]');
+  const menu = application.windows().find(w => w.url().endsWith('/tip.html'));
+  await menu.click(`[data-mode-option="${mode}"]`);
+  await page.waitForSelector(`#focus-mode[data-mode="${mode}"][aria-expanded=false]`);
+  const current = await state();
+  assert.equal(current.mode, mode);
+  assert.equal(current.focusMode, mode === 'focus');
+}
+
 async function toggle(id, value) {
   await page.click('#' + id);
   await page.waitForSelector('#' + id + '[aria-checked=' + value + ']');
@@ -99,8 +110,7 @@ async function checkCombined() {
   for (let n = 1; n <= 3; n++) await pick(page, `relay-picker[label="Scheduled theme ${n}"]`, 'blossom');
   await toggle('theme-schedule', true);
   await page.waitForSelector('html[data-theme=blossom][data-mode=light]');
-  await page.click('#focus-mode');
-  await page.waitForSelector('#focus-mode[aria-pressed=true]');
+  await chooseMode('focus');
   await choose('entertainment');
   const empty = await state();
   assert.deepEqual([empty.activeId, empty.accounts, empty.theme, empty.activeTheme], [null, [], 'city', 'blossom']);
@@ -119,18 +129,29 @@ async function checkCombined() {
   await capture('scheduled-focus');
   await toggle('theme-schedule', false);
   await page.waitForSelector('html[data-theme=orbit]');
-  await page.click('#focus-mode');
-  await page.waitForSelector('#focus-mode[aria-pressed=false]');
+  await chooseMode('normal');
   assert.equal((await site('twitch')).muted, true);
   assert.equal(await site('telegram', 'Notification.permission'), 'granted');
   assert.equal(await site('linkedin', 'Notification.permission'), 'denied');
   await choose('entertainment');
   await check('entertainment', 'twitch', ['youtube', 'twitch', 'kick'], 'city');
   assert.equal((await site('twitch')).muted, false);
+  await chooseMode('dnd');
+  await check('entertainment', 'twitch', ['youtube', 'twitch', 'kick'], 'city');
+  await choose('default');
+  assert.equal((await state()).mode, 'dnd');
+  assert.equal(await site('messenger', 'Notification.permission'), 'denied');
   await choose('work');
+  assert.equal((await state()).mode, 'dnd');
+  assert.equal(await site('business', 'Notification.permission'), 'denied');
+  assert.equal(await site('telegram', 'Notification.permission'), 'denied');
+  await chooseMode('normal');
+  assert.equal(await site('business', 'Notification.permission'), 'granted');
+  assert.equal(await site('telegram', 'Notification.permission'), 'granted');
+  assert.equal(await site('linkedin', 'Notification.permission'), 'denied');
   assert.equal((await state()).activeTheme, 'orbit');
   assert.equal((await state()).siteMode, 'dark');
-  console.log('PASS switching under Focus and a schedule, empty bar, media audio, saved mutes and independent site mode');
+  console.log('PASS Focus and DND across workspaces, schedule, empty bar, media audio, saved mutes and independent site mode');
 }
 
 (async () => {
