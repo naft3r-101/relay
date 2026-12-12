@@ -1,0 +1,1658 @@
+'use strict';
+
+const { app, BrowserWindow, WebContentsView, Menu, Notification, Tray, dialog, ipcMain, session, shell, nativeTheme, clipboard, powerMonitor, systemPreferences, globalShortcut } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+const { pathToFileURL } = require('node:url');
+const { version: appVersion } = require('../package.json');
+const { ACCOUNTS, isAccountURL, isExternalURL, unreadFromTitle, isAllowedPermission } = require('./policy.cjs');
+const workspaces = require('./workspaces.cjs');
+const appBar = require('./app-bar.cjs');
+const themes = require('./theme-options.cjs');
+const { watchSystemMode } = require('./system-mode.cjs');
+const { createSessionPersistence } = require('./session-persistence.cjs');
+const { selectProfile } = require('./profile.cjs');
+const { createPeople } = require('./people.cjs');
+const { createClaudeDoor, readInPage, openInPage, drawnInPage, focusSearchInPage, composerInPage } = require('./claude-door.cjs');
+const { openInChrome } = require('./chrome-window.cjs');
+const { createDocks } = require('./chrome-dock.cjs');
+
+const HEADER_HEIGHT = 88;
+const FOOTER_HEIGHT = 32;
+const SHELL_URL = pathToFileURL(path.join(__dirname, 'index.html')).href;
+const LOCK_URL = pathToFileURL(path.join(__dirname, 'locked.html')).href;
+const APP_ID = 'com.relaychats.desktop';
+const IS_MAC = process.platform === 'darwin';
+const ICON_PATH = path.join(__dirname, '..', 'assets', 'icon.png');
+const TRAY_ICON_PATH = path.join(__dirname, '..', 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
+// Messenger flashes "… messaged you" between counted titles, so a plain title
+// clears the unread count only after it has stayed this long.
+const UNREAD_CLEAR_DELAY = 3000;
+// How long to wait for the site's own notification before the app sends one.
+const ALERT_DELAY = 2500;
+// Popups and links leaving the site need a real click or key press this recently, so a
+// script or an embedded frame (an ad, a link preview) can't open them on its own.
+const USER_INPUT_WINDOW = 2000;
+const USER_INPUT = new Set(['mouseDown', 'mouseUp', 'rawKeyDown', 'keyDown', 'char', 'touchStart', 'touchEnd', 'gestureTap']);
+// Window frame colors; they match the header background in styles.css for each theme.
+// background is the frame's base; the open app's own color tints it by tint. card is behind the site.
+const THEMES = { light: { background: '#f1f3f5', card: '#ffffff', tint: 0.05, symbols: '#26352e' }, dark: { background: '#0e1012', card: '#15181b', tint: 0.07, symbols: '#e6efe9' } };
+// The open site sits in a card with rounded corners, inset from the window's sides.
+const CARD_INSET = 10;
+const CARD_RADIUS = 14;
+// The tooltip's own see-through page lies over the top of the site, from just under the tabs.
+const TIP_TOP = 80;
+const TIP_HEIGHT = 60;
+// Time for a tooltip to fade out before its page is hidden, so the next one starts clean.
+const TIP_FADE = 150;
+// Slim scrollbars without arrow buttons: the card's rounded corners squeeze the arrows. A user
+// style sheet, so a site that styles its own scrollbars keeps them.
+const SCROLLBARS = '::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-button{display:none}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}::-webkit-scrollbar-track{margin:12px 0}::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:99px;background:rgba(128,128,128,.5) padding-box}';
+// Claude's reads run in their own isolated world, out of reach of the sites' scripts.
+const CLAUDE_WORLD = 1001;
+// Time for a site to show a chat after it was opened, before Claude reads it; for
+// WhatsApp's search to list results; for a sent message to leave the message box; for a
+// tab that isn't on screen to draw before a read.
+const OPEN_SETTLE = 1500;
+const SEARCH_SETTLE = 1200;
+const SEND_SETTLE = 800;
+const READ_DRAW = 300;
+const DRAW_PATIENCE = 5000;
+// Chromium's color preference belongs to sites. The shell, including its
+// native window buttons, uses the active frame's own palette.
+let activeTheme;
+let themeTimer;
+let systemMode;
+let readSystemMode;
+const needsSystemMode = () => activeTheme.mode === 'system' && activeTheme.siteSource !== 'system';
+const siteColors = () => nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+function frameMode() {
+  if (activeTheme.mode !== 'system') return activeTheme.mode;
+  return activeTheme.siteSource === 'system' ? siteColors() : systemMode;
+}
+// Classic frames take a faint tint of the open app's color.
+function frameColor() {
+  if (activeTheme.frame) return activeTheme.frame;
+  const { background, tint } = THEMES[frameMode()];
+  const brand = ACCOUNTS.find((account) => account.id === activeId)?.brand;
+  if (!brand) return background;
+  const channel = (hex, at) => parseInt(hex.slice(at, at + 2), 16);
+  return `#${[1, 3, 5].map((at) => Math.round(channel(background, at) * (1 - tint) + channel(brand, at) * tint).toString(16).padStart(2, '0')).join('')}`;
+}
+
+// On a Mac the Keychain key that encrypts the saved logins is named after the app, and the
+// profile sits in a folder of the same name, so a Mac keeps WhatsApp Duo's name for both.
+// People see Relay either way: the Dock, menus and windows use the bundle's name.
+app.setName(IS_MAC ? 'WhatsApp Duo' : 'Relay');
+// Infostealers start a logged-in Electron app with a debugging port to read its pages and
+// cookies. The installed app refuses to start at all when asked to open one.
+if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((name) => app.commandLine.hasSwitch(name))) {
+  app.exit(1);
+  return;
+}
+try {
+  const profileRoot = selectProfile(app);
+  fs.mkdirSync(profileRoot, { recursive: true, mode: 0o700 });
+  app.setPath('userData', profileRoot);
+  app.setPath('sessionData', profileRoot);
+} catch (error) {
+  dialog.showErrorBox('Relay could not open your profile', error.message);
+  app.exit(1);
+  return;
+}
+
+let win;
+let tipView;
+let tipTimer;
+let docks;
+let dockInFront;
+let tray;
+let activeId = 'personal';
+// The workspace remembers the user's tab. Focus may temporarily display
+// a different one, or no tab at all, without changing that preference.
+let focusMode = false;
+let settings = {};
+let workspace;
+let savingTimer;
+let transientStatus = '';
+let editing = false;
+let settingsPage = 'apps';
+let statusTimer;
+const accounts = new Map();
+const configuredSessions = new WeakSet();
+const sessionPersistence = createSessionPersistence();
+let claudeDoor;
+let exitFlushPromise;
+let exitFlushed = false;
+let quitPending = false;
+let quitting = false;
+// Windows starts the app with --hidden at sign-in; it waits in the tray. A Mac opened at
+// login waits in the Dock instead (set once the app is ready).
+let launchHidden = process.argv.includes('--hidden');
+let pendingMaximize = false;
+let people;
+let idleTimer;
+let draining = Promise.resolve();
+let sessionEpoch = 0;
+let preferredPerson;
+
+function readSettings() {
+  try { settings = people.locked ? {} : JSON.parse(fs.readFileSync(path.join(people.folder, 'settings.json'), 'utf8')); }
+  catch { settings = {}; }
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) settings = {};
+  settings.themeSchedule = themes.readSchedule(settings.themeSchedule) ?? themes.defaultSchedule();
+  if (!themes.validSiteMode(settings.siteMode)) settings.siteMode = 'follow';
+  settings.themeMotion = settings.themeMotion !== false;
+  workspaces.initialize(settings, themes.validTheme);
+  workspace = workspaces.current(settings);
+  activeId = workspace.activeId;
+}
+
+function saveSettings() {
+  if (!win || win.isDestroyed() || people.locked) return;
+  settings.bounds = win.getNormalBounds();
+  settings.maximized = pendingMaximize || win.isMaximized();
+  settings.zoom = Object.fromEntries([...accounts].flatMap(([id, account]) => {
+    const contents = account.view.webContents;
+    return contents && !contents.isDestroyed() ? [[id, contents.getZoomFactor()]] : [];
+  }));
+  try {
+    fs.mkdirSync(people.folder, { recursive: true, mode: 0o700 });
+    const target = path.join(people.folder, 'settings.json');
+    fs.writeFileSync(`${target}.tmp`, JSON.stringify(settings, null, 2));
+    fs.renameSync(`${target}.tmp`, target);
+  } catch (error) { console.error('Could not save window settings:', error.message); }
+}
+
+function queueSave() {
+  clearTimeout(savingTimer);
+  savingTimer = setTimeout(saveSettings, 350);
+}
+
+function flushBeforeExit() {
+  if (!exitFlushPromise) {
+    clearTimeout(savingTimer);
+    saveSettings();
+    exitFlushPromise = Promise.all([draining, sessionPersistence.flush(), docks?.finish()]).then(() => { exitFlushed = true; });
+  }
+  return exitFlushPromise;
+}
+
+// Membership controls the bar and alerts. Switching never unloads a page.
+const isRemoved = id => workspace.removed.includes(id);
+const enabledOrder = () => appBar.tabOrder(workspace);
+const hiddenByFocus = id => focusMode && appBar.categoryOf(id) === 'Entertainment';
+const silencedByFocus = id => focusMode && ['Communication', 'Entertainment'].includes(appBar.categoryOf(id));
+const onVisibleBar = id => !isRemoved(id) && !hiddenByFocus(id);
+const canNotify = id => !people.locked && workspaces.allowsNotifications(workspace, id) && !silencedByFocus(id);
+
+function syncNotifications() {
+  for (const account of accounts.values()) {
+    if (canNotify(account.id) || account.asleep) continue;
+    cancelAlerts(account);
+    account.nativeShownAt = 0;
+    account.view.webContents.send('duo:cancel-notifications');
+  }
+}
+
+function setNotifications(enabled, id) {
+  if (typeof enabled !== 'boolean') return;
+  if (id === undefined) workspace.notifications = enabled;
+  else {
+    if (!accounts.has(id) || isRemoved(id)) return;
+    workspace.mutedApps = workspace.mutedApps.filter(app => app !== id);
+    if (!enabled) workspace.mutedApps.push(id);
+  }
+  syncNotifications();
+  publish();
+  queueSave();
+}
+
+function switchWorkspace(id) {
+  if (!workspaces.isWorkspace(id) || id === settings.activeWorkspace) return;
+  settings.activeWorkspace = id;
+  workspace = workspaces.current(settings);
+  transientStatus = '';
+  refreshBar({ switched: true });
+  queueSave();
+}
+
+function tabOrder() {
+  return enabledOrder().filter(id => !hiddenByFocus(id));
+}
+
+// The tabs that show a site in this window; an external app only opens its own window.
+const siteOrder = () => appBar.siteOrder(workspace).filter((id) => !hiddenByFocus(id));
+
+function orderedAccounts() {
+  return tabOrder().map((id) => accounts.get(id)).filter(Boolean);
+}
+
+function reorderTabs(ids) {
+  appBar.reorder(workspace, ids, hiddenByFocus);
+  setApplicationMenu();
+  publish();
+  queueSave();
+}
+
+function setGroupApps(enabled) {
+  if (typeof enabled !== 'boolean' || enabled === workspace.groupApps) return;
+  workspace.groupApps = enabled;
+  setApplicationMenu();
+  publish();
+  queueSave();
+}
+
+function moveActiveTab(step) {
+  const order = tabOrder();
+  const from = order.indexOf(activeId);
+  const to = from + step;
+  if (from < 0 || to < 0 || to >= order.length) return;
+  [order[from], order[to]] = [order[to], order[from]];
+  reorderTabs(order);
+}
+
+// Reconcile the current selection with the visible bar without waking hidden
+// apps, writing the filter to settings or closing an open Settings page.
+function refreshBar({ switched = false, updatedApp } = {}) {
+  const visible = siteOrder();
+  const next = visible.includes(workspace.activeId) ? workspace.activeId
+    : !switched && visible.includes(activeId) ? activeId
+    : visible.find(id => appBar.categoryOf(id) === 'Work') ?? visible[0] ?? null;
+  const changed = activeId !== next;
+  // Load events may publish immediately, so settle the selection first.
+  activeId = next;
+  if (switched) refreshTheme(true);
+  syncNotifications();
+  for (const account of accounts.values()) {
+    const contents = account.view.webContents;
+    if (!onVisibleBar(account.id)) {
+      // A workspace switch during Focus must not accidentally restore audio.
+      account.mutedBeforeFilter ??= contents.isAudioMuted();
+      contents.setAudioMuted(true);
+      // Keep Default's explicit stop action. Filters never discard a page, except YouTube's:
+      // Chrome's sound can't be muted from here.
+      if ((account.docked && appBar.categoryOf(account.id) === 'Entertainment') || (account === updatedApp && isRemoved(account.id) && settings.activeWorkspace === 'default')) sleep(account);
+    } else {
+      if (account.mutedBeforeFilter !== undefined) {
+        contents.setAudioMuted(account.mutedBeforeFilter);
+        delete account.mutedBeforeFilter;
+      }
+      if (!opensLater(account) || account.id === activeId) wake(account);
+    }
+  }
+  setApplicationMenu();
+  layoutViews();
+  if (changed && !switched) applyTheme();
+  publish();
+  if (changed) markSeen();
+  if (switched && !editing) focusSite();
+}
+
+function toggleFocus() {
+  focusMode = !focusMode;
+  refreshBar();
+}
+
+// Restore an app in its group, or at the end of a custom bar. The last site that shows in this
+// window can't be taken off.
+function setOnBar(id, onBar) {
+  const account = accounts.get(id);
+  if (!account || typeof onBar !== 'boolean' || onBar === !isRemoved(id)) return;
+  const order = enabledOrder();
+  const sites = appBar.siteOrder(workspace);
+  if (!onBar && sites.length === 1 && sites[0] === id) return;
+  if (onBar) {
+    workspace.removed = workspace.removed.filter((removed) => removed !== id);
+    if (!workspace.groupApps) workspace.order = [...order, id];
+  } else {
+    if (id === workspace.activeId) {
+      const visible = siteOrder();
+      const choices = visible.includes(id) && visible.length > 1 ? visible : sites;
+      const index = choices.indexOf(id);
+      workspace.activeId = choices[index + 1] || choices[index - 1];
+    }
+    workspace.removed.push(id);
+  }
+  refreshBar({ updatedApp: account });
+  queueSave();
+}
+
+// Settings pages share the card. Keep the active site loaded behind them.
+function setEditing(next, page = settingsPage) {
+  if (people.locked || typeof next !== 'boolean' || !['apps', 'themes', 'notifications', 'sessions'].includes(page)) return;
+  if (editing === next && (!next || page === settingsPage)) return;
+  editing = next;
+  settingsPage = page;
+  layoutViews();
+  if (!editing) revealSite(0);
+  publish();
+  if (editing) win.webContents.focus();
+  else focusSite();
+}
+
+function getState() {
+  const account = accounts.get(activeId);
+  return {
+    shopping: !editing && account?.kind === 'shopping' ? {
+      back: canBrowse(account, -1), forward: canBrowse(account, 1)
+    } : null,
+    appVersion,
+    sessions: people.options(),
+    activeId,
+    focusMode,
+    editing,
+    settingsPage,
+    activeWorkspace: settings.activeWorkspace,
+    notifications: workspace.notifications,
+    theme: workspace.theme,
+    activeTheme: activeTheme.id,
+    frameMode: frameMode(),
+    themeSchedule: settings.themeSchedule,
+    activeSlot: activeTheme.slot,
+    siteMode: settings.siteMode,
+    themeMotion: settings.themeMotion,
+    fullScreenVideo: !!accounts.get(activeId)?.fullScreen,
+    groupApps: workspace.groupApps,
+    apps: appBar.apps.map(app => ({ ...app, onBar: !isRemoved(app.id), notifications: !workspace.mutedApps.includes(app.id) })),
+    frame: frameColor(),
+    status: transientStatus,
+    accounts: orderedAccounts().map(({ id, label, title, kind, media, lazy, mail, badgeDot, external, docked, loading, ready, error, unread }) => ({ id, label, title, kind, media: !!media, lazy: !!lazy, mail: !!mail, badgeDot: !!badgeDot, external: !!external, docked: !!docked, loading, ready, error, unread }))
+  };
+}
+
+function publish() {
+  if (!win || win.isDestroyed() || people.locked) return;
+  win.webContents.send('duo:state', getState());
+  const total = orderedAccounts().reduce((sum, account) => sum + account.unread, 0);
+  const title = focusMode ? 'Relay · Focus' : 'Relay';
+  const label = accounts.get(activeId)?.label;
+  win.setTitle(`${total ? `(${total}) ` : ''}${title}${label ? ' — ' + label : ''}`);
+  tray?.setToolTip(`${title}${total ? ` · ${total} unread` : ''}`);
+  if (process.platform === 'darwin') app.dock?.setBadge(total ? String(total) : '');
+}
+
+function setStatus(message) {
+  if (people.locked) return;
+  transientStatus = message;
+  clearTimeout(statusTimer);
+  statusTimer = setTimeout(() => { transientStatus = ''; publish(); }, 7000);
+  publish();
+}
+
+// Only user edits change saved preferences. A clock tick never overwrites
+// the manual theme, even if settings are saved while a schedule is running.
+function refreshTheme(preferencesChanged = false) {
+  clearTimeout(themeTimer);
+  const now = new Date();
+  const next = themes.resolveTheme({
+    theme: workspace.theme, themeSchedule: settings.themeSchedule, siteMode: settings.siteMode
+  }, now);
+  if (settings.themeSchedule.enabled) {
+    // Re-read wall time at minute boundaries. This also handles DST, time
+    // zone changes and delayed timers without replaying missed transitions.
+    themeTimer = setTimeout(() => refreshTheme(), 60000 - now.getSeconds() * 1000 - now.getMilliseconds());
+  }
+  if (!preferencesChanged && next.slot === activeTheme?.slot) return;
+  const enteringSystem = activeTheme?.mode !== 'system' && next.mode === 'system';
+  activeTheme = next;
+  if (nativeTheme.themeSource === 'system' || !systemMode) systemMode = siteColors();
+  else if (enteringSystem) readSystemMode?.();
+  if (nativeTheme.themeSource !== next.siteSource) nativeTheme.themeSource = next.siteSource;
+  applyTheme();
+  publish();
+}
+
+function setTheme(id) {
+  if (!themes.validTheme(id) || id === workspace.theme) return;
+  workspace.theme = id;
+  refreshTheme(true);
+  queueSave();
+}
+
+function setThemeSchedule(value) {
+  const schedule = themes.readSchedule(value);
+  if (!schedule) return;
+  settings.themeSchedule = schedule;
+  refreshTheme(true);
+  queueSave();
+}
+
+function setSiteMode(mode) {
+  if (!themes.validSiteMode(mode) || mode === settings.siteMode) return;
+  settings.siteMode = mode;
+  refreshTheme(true);
+  queueSave();
+}
+
+function setThemeMotion(enabled) {
+  if (typeof enabled !== 'boolean' || enabled === settings.themeMotion) return;
+  settings.themeMotion = enabled;
+  publish();
+  queueSave();
+}
+
+// Repaint the frame when the theme, system colors or active tab changes.
+function applyTheme() {
+  if (!win || win.isDestroyed()) return;
+  const { symbols } = THEMES[frameMode()];
+  const { card } = THEMES[siteColors()];
+  const frame = frameColor();
+  win.setBackgroundColor(frame);
+  // macOS draws its own traffic lights and has no title bar overlay to repaint.
+  if (!IS_MAC) win.setTitleBarOverlay({ color: frame, symbolColor: symbols, height: 40 });
+  for (const account of accounts.values()) account.view.setBackgroundColor(card);
+}
+
+function cardBounds() {
+  const [width, height] = win.getContentSize();
+  return { x: CARD_INSET, y: HEADER_HEIGHT, width: Math.max(0, width - CARD_INSET * 2), height: Math.max(0, height - HEADER_HEIGHT - FOOTER_HEIGHT) };
+}
+
+function layoutViews() {
+  if (!win || win.isDestroyed() || people.locked) return;
+  const [width, height] = win.getContentSize();
+  const card = cardBounds();
+  for (const account of accounts.values()) {
+    // A site showing something full screen (a Twitch stream) gets the whole window.
+    account.view.setBounds(account.fullScreen ? { x: 0, y: 0, width, height }
+      : card);
+    account.view.setVisible(((account.id === activeId && !editing) || (account.drawing && onVisibleBar(account.id))) && account.ready && !account.error && !account.docked);
+  }
+  const shown = accounts.get(activeId);
+  const dock = shown && !shown.asleep && !shown.error && !editing && win.isVisible() ? shown.dock : null;
+  // First, so a site being hidden can hand it the keyboard.
+  dock?.show(card);
+  for (const account of accounts.values()) if (account.dock !== dock) account.dock?.hide();
+}
+
+// Keyboard focus to the open site.
+function focusSite() {
+  const account = accounts.get(activeId);
+  if (!account?.ready) return;
+  if (account.docked) account.dock.focus();
+  else account.view.webContents.focus();
+}
+
+// Sites are native views above the shell. Move only the incoming view, keeping
+// the page at its normal size and inside the frame throughout the animation.
+function revealSite(direction) {
+  const account = accounts.get(activeId);
+  if (!account?.view.getVisible() || account.fullScreen || !settings.themeMotion ||
+      [...accounts.values()].some(other => other.drawing) ||
+      systemPreferences.getAnimationSettings().prefersReducedMotion) return;
+  const bounds = account.view.getBounds();
+  const x = bounds.x + direction * 7;
+  const y = bounds.y + (direction ? 0 : 6);
+  account.view.setBounds({ ...bounds, x, y });
+  account.view.setBounds(bounds, { animate: { duration: 160, easing: 'ease-out' } });
+}
+
+function createTipView() {
+  tipView = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true } });
+  tipView.setBackgroundColor('#00000000');
+  tipView.setVisible(false);
+  tipView.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  tipView.webContents.on('will-navigate', (event) => event.preventDefault());
+  win.contentView.addChildView(tipView);
+  return tipView.webContents.loadFile(path.join(__dirname, 'tip.html'));
+}
+
+function showTip(tip) {
+  clearTimeout(tipTimer);
+  if (!tipView || tipView.webContents.isDestroyed()) return;
+  tipView.webContents.send('duo:tip', tip);
+  if (!tip) for (const { dock } of accounts.values()) dock?.cut(null);
+  if (tip) {
+    tipView.setBounds({ x: 0, y: TIP_TOP, width: win.getContentSize()[0], height: TIP_HEIGHT });
+    tipView.setVisible(true);
+  } else tipTimer = setTimeout(() => tipView?.setVisible(false), TIP_FADE);
+}
+
+function isViewing(account) {
+  return !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.isFocused() && !editing && activeId === account.id;
+}
+
+// The user is looking at this tab, so its unread messages need no notification.
+function markSeen() {
+  const account = accounts.get(activeId);
+  if (!account || !isViewing(account)) return;
+  cancelAlerts(account);
+}
+
+function cancelAlerts(account) {
+  // Advance only the alert baseline. Leave the site's unread badge intact.
+  account.seen = account.unread;
+  clearTimeout(account.alertTimer);
+  account.alertTimer = null;
+  account.alert?.close();
+}
+
+async function openExternalApp({ url, title }) {
+  setStatus(`Opening ${title}…`);
+  const opened = await openInChrome(url, title).catch(() => false);
+  if (!opened) openExternal(url);
+  setStatus(opened ? `${title} is open in Chrome.` : `${title} is open in your browser.`);
+}
+
+function switchAccount(id) {
+  if (people.locked) return;
+  const order = tabOrder();
+  if (!order.includes(id)) return;
+  if (accounts.get(id).external) {
+    openExternalApp(accounts.get(id));
+    return;
+  }
+  const direction = Math.sign(order.indexOf(id) - order.indexOf(activeId));
+  const fromSettings = editing;
+  workspace.activeId = activeId = id;
+  wake(accounts.get(id));
+  editing = false;
+  layoutViews();
+  if (direction || fromSettings) revealSite(direction);
+  applyTheme();
+  publish();
+  queueSave();
+  focusSite();
+  markSeen();
+}
+
+// A sleeping tab holds a blank page: an on-demand or docked tab until it is first on screen, an
+// external app, and an app the user took off the bar.
+const opensLater = (account) => !!(account.lazy || account.docked || account.external);
+
+function wake(account) {
+  if (!account.asleep) return;
+  // Chrome would open over whatever is on screen; wait until this window is.
+  if (account.docked && !win.isVisible()) return;
+  account.asleep = false;
+  account.loading = true;
+  if (account.docked) {
+    openDock(account);
+    return;
+  }
+  account.view.webContents.loadURL(account.url).catch((error) => failAccount(account, error));
+}
+
+function sleep(account) {
+  clearTimeout(account.alertTimer);
+  clearTimeout(account.clearTimer);
+  account.alert?.close();
+  Object.assign(account, { asleep: true, ready: false, loading: false, error: '', unread: 0, seen: 0, alertTimer: null });
+  if (account.docked) account.dock.close();
+  else account.view.webContents.loadURL('about:blank').catch(() => {});
+}
+
+async function openDock(account) {
+  account.error = '';
+  layoutViews();
+  publish();
+  const opened = await account.dock.open(cardBounds()).catch((error) => { console.error(error); return false; });
+  if (!win || win.isDestroyed() || accounts.get(account.id) !== account) return;
+  if (account.asleep) {
+    // Taken off the bar while Chrome was starting.
+    account.dock.close();
+    return;
+  }
+  account.loading = false;
+  account.ready = opened;
+  if (!opened) {
+    account.asleep = true;
+    account.error = `${account.title} needs Google Chrome on this PC, and it didn’t open. Install or update Chrome, then try again.`;
+  }
+  layoutViews();
+  publish();
+  if (opened && account.id === activeId && !editing) focusSite();
+}
+
+function dockChanged(account, change) {
+  if (accounts.get(account.id) !== account) return;
+  if (change === 'closed' && !account.asleep) {
+    Object.assign(account, { asleep: true, ready: false, loading: false, error: `${account.title} was closed. Open it again to carry on.` });
+    layoutViews();
+  }
+  // Going from one to the other, the new one can report its focus before the old one's blur.
+  if (change === 'focus') dockInFront = account.id;
+  else if (change === 'blur' && dockInFront === account.id) dockInFront = null;
+  if (change === 'focus' || change === 'blur') setDockShortcuts(!!dockInFront);
+  if (change === 'called') showAccount(account.id);
+  account.fullScreen = account.dock.fullScreen;
+  publish();
+}
+
+// Chrome gets the key presses while the user is in its window, so Relay asks Windows for its own.
+function setDockShortcuts(on) {
+  const lockKey = 'Ctrl+Shift+L';
+  if (!on) globalShortcut.unregister(lockKey);
+  else if (people.enabled && !globalShortcut.isRegistered(lockKey)) globalShortcut.register(lockKey, lockRelay);
+  const shortcuts = { 'Ctrl+Tab': () => nextAccountId(1), 'Ctrl+Shift+Tab': () => nextAccountId(-1) };
+  for (let number = 1; number <= 9; number += 1) shortcuts[`Ctrl+${number}`] = () => tabOrder()[number - 1];
+  for (const [keys, target] of Object.entries(shortcuts)) {
+    if (!on) globalShortcut.unregister(keys);
+    else if (!globalShortcut.isRegistered(keys)) globalShortcut.register(keys, () => switchAccount(target()));
+  }
+}
+
+function nextAccountId(step) {
+  const order = siteOrder();
+  if (!order.length) return null;
+  const index = order.indexOf(activeId);
+  return order[(index + step + order.length) % order.length];
+}
+
+function showWindow() {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  if (pendingMaximize) {
+    pendingMaximize = false;
+    win.maximize();
+  }
+  win.show();
+  win.focus();
+}
+
+function showAccount(id) {
+  if (people.locked) return showWindow();
+  if (!tabOrder().includes(id)) return;
+  if (!accounts.get(id).external) showWindow();
+  switchAccount(id);
+}
+
+function hideToTray() {
+  // Hiding a full-screen Mac window leaves a black screen; leave full screen first.
+  if (IS_MAC && win.isFullScreen()) {
+    win.once('leave-full-screen', () => hideToTray());
+    win.setFullScreen(false);
+    return;
+  }
+  win.hide();
+  if (people.minimize) lockRelay();
+  if (people.locked) return;
+  clearTimeout(savingTimer);
+  saveSettings();
+  void sessionPersistence.flush();
+  if (tray && !IS_MAC && !settings.trayHintShown) {
+    settings.trayHintShown = true;
+    saveSettings();
+    tray.displayBalloon({
+      iconType: 'info', title: 'Relay is still running',
+      content: 'You’ll keep getting notifications. To quit, right-click this icon and choose Quit.'
+    });
+  }
+}
+
+function setUnread(account, count) {
+  if (account.asleep || accounts.get(account.id) !== account) return;
+  account.unread = count;
+  account.seen = Math.min(account.seen, count);
+  if (!canNotify(account.id) || isViewing(account)) account.seen = count;
+  else if (account.countAlerts && count > account.seen) queueAlert(account);
+  publish();
+}
+
+// Some sites only notify through web push, which this app can't receive. When
+// their unread count rises and the site sent no notification, send one instead.
+function queueAlert(account) {
+  if (account.alertTimer) return;
+  const queuedAt = Date.now();
+  account.alertTimer = setTimeout(() => {
+    account.alertTimer = null;
+    if (!canNotify(account.id) || isViewing(account) || account.unread <= account.seen) return;
+    account.seen = account.unread;
+    if (account.nativeShownAt > queuedAt - 5000) return;
+    showAlert(account);
+  }, ALERT_DELAY);
+}
+
+function showAlert(account) {
+  if (!Notification.isSupported()) return;
+  account.alert?.close();
+  const count = account.unread;
+  const alert = new Notification({ title: account.title, body: count === 1 ? 'You have a new message.' : `You have ${count} unread messages.`, ...(IS_MAC ? {} : { icon: ICON_PATH }) });
+  alert.on('click', () => { if (canNotify(account.id)) showAccount(account.id); });
+  alert.on('close', () => { if (account.alert === alert) account.alert = null; });
+  account.alert = alert;
+  alert.show();
+}
+
+// Never step back onto a sleeping tab's blank page or leave the permitted store.
+function canBrowse(account, offset) {
+  if (account?.kind !== 'shopping' || !account.ready || ![-1, 1].includes(offset)) return false;
+  const history = account.view.webContents.navigationHistory;
+  return history.canGoToOffset(offset) &&
+    isAccountURL(account, history.getEntryAtIndex(history.getActiveIndex() + offset).url);
+}
+
+function browse(offset) {
+  const account = accounts.get(activeId);
+  if (editing || !canBrowse(account, offset)) return;
+  const contents = account.view.webContents;
+  contents.navigationHistory.goToOffset(offset);
+  contents.focus();
+}
+
+function reloadAccount() {
+  const account = accounts.get(activeId);
+  if (!account) return;
+  if (account.docked) {
+    if (account.dock.isOpen) account.dock.reload();
+    else wake(account);
+    return;
+  }
+  account.error = '';
+  account.loading = true;
+  if (account.view.webContents.isCrashed()) {
+    account.ready = false;
+  }
+  layoutViews();
+  publish();
+  account.view.webContents.loadURL(account.url).catch((error) => failAccount(account, error));
+}
+
+function failAccount(account, error) {
+  if (accounts.get(account.id) !== account) return;
+  const contents = account.view.webContents;
+  if (!win || win.isDestroyed() || !contents || contents.isDestroyed() || error?.code === 'ERR_ABORTED' || error?.errno === -3) return;
+  account.loading = false;
+  account.error = `${account.title} couldn’t connect. Check your internet connection, then try again.`;
+  layoutViews();
+  publish();
+}
+
+function openExternal(url) {
+  if (isExternalURL(url)) shell.openExternal(url).catch(() => setStatus('Couldn’t open that link in your browser.'));
+}
+
+// Microphone and camera. A ringing call can ask many times at once, so there is one box at a
+// time and every request waiting behind it takes its answer. Allow is saved for that tab
+// (settings.allowedMedia) and never asked again. Don't allow holds until the tab's page
+// loads again, so a site can't ask in a loop; reloading the tab asks again.
+let mediaQueue = Promise.resolve();
+const deniedMedia = new Map();
+const allowedMedia = (id) => (Array.isArray(settings.allowedMedia?.[id]) ? settings.allowedMedia[id] : []);
+
+function askForMedia(account, types) {
+  const epoch = sessionEpoch;
+  const answer = mediaQueue.then(async () => {
+    if (epoch !== sessionEpoch) return false;
+    if (types.every((type) => allowedMedia(account.id).includes(type))) return true;
+    if (types.some((type) => deniedMedia.get(account.id)?.has(type)) || !win || win.isDestroyed()) return false;
+    // A box on a window hidden in the tray can't be seen or answered.
+    if (!win.isVisible() || win.isMinimized()) showWindow();
+    const media = types.map((type) => (type === 'audio' ? 'microphone' : 'camera')).join(' and ');
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'question', title: 'Relay', message: `Allow ${account.title} to use your ${media}?`,
+      detail: `Calls and voice messages need it. Relay remembers Allow, so ${account.title} won’t ask again. After Don’t allow, reload the tab (${IS_MAC ? '⌘R' : 'Ctrl+R'}) to be asked again.`,
+      buttons: ['Allow', 'Don’t allow'], defaultId: 1, cancelId: 1
+    });
+    if (epoch !== sessionEpoch) return false;
+    if (response === 0) {
+      settings.allowedMedia = { ...settings.allowedMedia, [account.id]: [...new Set([...allowedMedia(account.id), ...types])] };
+      queueSave();
+      return true;
+    }
+    deniedMedia.set(account.id, new Set([...(deniedMedia.get(account.id) || []), ...types]));
+    return false;
+  });
+  mediaQueue = answer.catch(() => {});
+  return answer;
+}
+
+function configureSession(ses, account) {
+  if (configuredSessions.has(ses)) return;
+  configuredSessions.add(ses);
+  sessionPersistence.track(ses);
+  const isCurrent = () => !people.locked && accounts.get(account.id)?.view.webContents.session === ses;
+  // Keep the site's supported Chrome identity without advertising the Electron wrapper.
+  ses.setUserAgent(ses.getUserAgent().replace(/\s(?:Electron|Relay|relay|WhatsAppDuo)\/\S+/g, ''));
+  // The sites have no business reaching programs on this PC. Discord's page looks for the
+  // Discord desktop app on its local ports and, when it finds it, covers the tab with
+  // "Open App / Continue in Browser".
+  const local = ['127.0.0.1', 'localhost', '[::1]'].flatMap((host) => ['http', 'https', 'ws', 'wss'].map((scheme) => `${scheme}://${host}/*`));
+  ses.webRequest.onBeforeRequest({ urls: local }, (_details, callback) => callback({ cancel: true }));
+  ses.setPermissionCheckHandler((contents, permission, origin, details) => {
+    if (!isCurrent() || !contents || !isAccountURL(account, contents.getURL()) || !isAccountURL(account, origin) || !isAllowedPermission(permission)) return false;
+    if (permission === 'notifications') return canNotify(account.id);
+    // After Don't allow the site sees the microphone or camera as blocked and stops asking.
+    return !(permission === 'media' && deniedMedia.get(account.id)?.has(details?.mediaType));
+  });
+  ses.setPermissionRequestHandler((contents, permission, callback, details) => {
+    if (!isCurrent() || !contents || !isAccountURL(account, contents.getURL()) || !isAccountURL(account, details.requestingUrl || contents.getURL()) || !isAllowedPermission(permission)) {
+      callback(false);
+      return;
+    }
+    if (permission !== 'media') {
+      callback(permission !== 'notifications' || canNotify(account.id));
+      return;
+    }
+    const types = (details.mediaTypes || []).filter((type) => type === 'audio' || type === 'video');
+    askForMedia(account, types.length ? types : ['audio', 'video']).then(callback, () => callback(false));
+  });
+  ses.on('will-download', (_event, item) => {
+    if (!isCurrent()) return _event.preventDefault();
+    item.setSaveDialogOptions({ title: `Save from ${account.title}` });
+    item.once('done', (_downloadEvent, state) => {
+      if (!isCurrent()) return;
+      if (state === 'completed') setStatus(`${account.label}: saved ${item.getFilename()}`);
+      else if (state !== 'cancelled') setStatus(`${account.label}: download interrupted. Please try again.`);
+    });
+  });
+}
+
+function createAccount(definition) {
+  const ses = session.fromPartition(people.partition(definition.partition));
+  configureSession(ses, definition);
+  const view = new WebContentsView({
+    webPreferences: {
+      session: ses, preload: path.join(__dirname, 'service-preload.cjs'),
+      nodeIntegration: false, contextIsolation: true, sandbox: true,
+      webSecurity: true, backgroundThrottling: false, spellcheck: true,
+      // As in Chrome, a page can't start playing with sound before a click or a key press in it.
+      ...(definition.media ? { autoplayPolicy: 'document-user-activation-required' } : {})
+    }
+  });
+  view.setBackgroundColor(THEMES[siteColors()].card);
+  view.setBorderRadius(CARD_RADIUS);
+  view.setVisible(false);
+  win.contentView.addChildView(view);
+  const asleep = opensLater(definition) || isRemoved(definition.id);
+  const account = { ...definition, view, asleep, loading: !asleep, ready: false, error: '', unread: 0, seen: 0, nativeShownAt: 0, alert: null, alertTimer: null, clearTimer: null };
+  accounts.set(account.id, account);
+  const contents = view.webContents;
+  const zoom = settings.zoom?.[account.id];
+  if (typeof zoom === 'number' && zoom >= 0.5 && zoom <= 2) contents.setZoomFactor(zoom);
+  const home = new URL(account.url).origin;
+  let lastInput = 0;
+  contents.on('input-event', (_event, input) => {
+    if (USER_INPUT.has(input.type)) lastInput = Date.now();
+  });
+  const fromUser = () => Date.now() - lastInput < USER_INPUT_WINDOW;
+
+  contents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith(`blob:${home}/`)) {
+      // Only the site itself can create these (decrypted media), and saving always asks where.
+      contents.downloadURL(url);
+    } else if (!fromUser()) {
+      // Ignore popups nobody clicked for.
+    } else if (isAccountURL(account, url)) {
+      contents.loadURL(url).catch((error) => failAccount(account, error));
+    } else {
+      openExternal(url);
+    }
+    return { action: 'deny' };
+  });
+  const guardNavigation = (event, url) => {
+    if (isAccountURL(account, url)) return;
+    event.preventDefault();
+    if (account.signedOut?.test(url) && contents.getURL() !== account.signIn) {
+      contents.loadURL(account.signIn).catch((error) => failAccount(account, error));
+      return;
+    }
+    if (account.kind === 'yahoo' && url.startsWith('https://accounts.google.com/')) {
+      // The page stays, and Electron sends no did-stop-loading for the redirect stopped here.
+      account.loading = false;
+      setStatus('Google doesn’t allow signing in inside apps. Use your Yahoo email and password here.');
+      return;
+    }
+    // Send the link to the browser only when the user clicked it in the site's own page,
+    // never when an embedded frame tries to move the whole tab.
+    const initiator = event.initiator;
+    if ((!initiator || initiator === contents.mainFrame) && fromUser()) openExternal(url);
+  };
+  contents.on('will-navigate', guardNavigation);
+  contents.on('will-redirect', (event, url, _inPlace, isMainFrame) => {
+    if (isMainFrame) guardNavigation(event, url);
+  });
+  // A new page (a reload, or the site loading itself again) may ask for the microphone again.
+  contents.on('did-navigate', () => deniedMedia.delete(account.id));
+  if (account.kind === 'shopping') contents.on('did-navigate-in-page', publish);
+  contents.on('did-start-loading', () => { account.loading = true; publish(); });
+  contents.on('dom-ready', () => { contents.insertCSS(SCROLLBARS, { cssOrigin: 'user' }).catch(() => {}); });
+  const setFullScreen = (fullScreen) => {
+    account.fullScreen = fullScreen;
+    view.setBorderRadius(fullScreen ? 0 : CARD_RADIUS);
+    layoutViews();
+    publish();
+  };
+  contents.on('enter-html-full-screen', () => setFullScreen(true));
+  contents.on('leave-html-full-screen', () => setFullScreen(false));
+  // An app taken off the bar stops, even when its page would ask about unsaved changes first.
+  contents.on('will-prevent-unload', (event) => { if (account.asleep) event.preventDefault(); });
+  contents.on('did-finish-load', () => {
+    if (account.asleep || !isAccountURL(account, contents.getURL())) return;
+    account.loading = false;
+    account.ready = true;
+    account.error = '';
+    layoutViews();
+    publish();
+    void sessionPersistence.flush();
+  });
+  contents.on('did-stop-loading', () => { account.loading = false; publish(); });
+  contents.on('did-fail-load', (_event, code, description, _url, isMainFrame) => {
+    if (isMainFrame && code !== -3) failAccount(account, { code, message: description });
+  });
+  contents.on('render-process-gone', () => {
+    account.ready = false;
+    account.loading = false;
+    account.error = 'This tab stopped responding. Reload it to get back to your conversations.';
+    layoutViews();
+    publish();
+  });
+  contents.on('page-title-updated', (_event, title) => {
+    if (account.badgeUnread || account.media || account.kind === 'shopping') return;
+    clearTimeout(account.clearTimer);
+    const count = unreadFromTitle(title);
+    if (count || !account.unread) setUnread(account, count);
+    else account.clearTimer = setTimeout(() => setUnread(account, 0), UNREAD_CLEAR_DELAY);
+  });
+  contents.on('before-input-event', (event, input) => {
+    if (account.kind === 'shopping' && account.id === activeId && input.type === 'keyDown' &&
+        input.alt && ['ArrowLeft', 'ArrowRight'].includes(input.key)) {
+      event.preventDefault();
+      browse(input.key === 'ArrowLeft' ? -1 : 1);
+      return;
+    }
+    if (input.type !== 'keyDown' || !(input.control || input.meta)) return;
+    const key = input.key.toLowerCase();
+    if (people.enabled && key === 'l' && input.shift && !input.alt && (IS_MAC ? input.meta : input.control)) {
+      event.preventDefault();
+      lockRelay();
+      return;
+    }
+    const target = tabOrder()[Number(key) - 1];
+    if (target) {
+      event.preventDefault();
+      switchAccount(target);
+    } else if (key === 'tab') {
+      event.preventDefault();
+      switchAccount(nextAccountId(input.shift ? -1 : 1));
+    } else if (key === 'r') {
+      event.preventDefault();
+      reloadAccount();
+    }
+  });
+  contents.on('zoom-changed', (_event, direction) => adjustZoom(direction === 'in' ? 0.1 : -0.1));
+  contents.on('context-menu', (_event, params) => {
+    const template = [];
+    if (params.isEditable) {
+      for (const suggestion of params.dictionarySuggestions.slice(0, 5)) {
+        template.push({ label: suggestion, click: () => contents.replaceMisspelling(suggestion) });
+      }
+      if (template.length) template.push({ type: 'separator' });
+      template.push({ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' });
+    } else if (params.selectionText) template.push({ role: 'copy' });
+    if (isExternalURL(params.linkURL)) {
+      template.push({ label: 'Open link in browser', click: () => openExternal(params.linkURL) }, {
+        label: 'Copy link', click: () => { Promise.resolve(clipboard.writeText(params.linkURL)).catch(console.error); }
+      });
+    }
+    if (template.length) Menu.buildFromTemplate(template).popup({ window: win });
+  });
+  if (account.docked) {
+    // A run from source or a test gets a Chrome of its own, never the user's.
+    docks ??= createDocks({ win, radius: CARD_RADIUS, ...(app.isPackaged && !people.enabled ? {} : { folder: path.join(people.folder, 'chrome') }) });
+    account.dock = docks.add(account.id, account.url, (change) => dockChanged(account, change));
+  }
+  if (account.asleep && !account.docked && account.id === activeId) wake(account);
+  else contents.loadURL(account.asleep ? 'about:blank' : account.url).catch((error) => failAccount(account, error));
+}
+
+function adjustZoom(delta) {
+  const contents = accounts.get(activeId)?.view.webContents;
+  if (!contents || accounts.get(activeId).docked) return;
+  const next = delta === 0 ? 1 : Math.round((contents.getZoomFactor() + delta) * 10) / 10;
+  contents.setZoomFactor(Math.min(2, Math.max(0.5, next)));
+  queueSave();
+}
+
+async function showHelp() {
+  await dialog.showMessageBox(win, {
+    type: 'info', title: 'Link your accounts', message: 'One window for all your conversations.',
+    detail: `1. Select the Personal tab.\n2. On your phone, open WhatsApp → Settings (or ⋮) → Linked devices → Link a device.\n3. Scan the QR code shown in the Personal tab.\n4. Switch to Business and repeat from the WhatsApp Business app.\n5. In Messenger and Instagram, log in once with your Facebook or Instagram account.\n6. In LinkedIn, sign in once with your LinkedIn email and password.\n7. In Telegram, scan the QR code from Telegram on your phone: Settings → Devices → Add Device.\n8. In Discord, sign in once with your Discord email and password, or scan its QR code with the Discord app on your phone.\n9. ${IS_MAC ? 'YouTube and Gmail open in their own Chrome windows, signed in as you are in Chrome.' : people.enabled ? 'YouTube and Gmail use a separate Chrome profile for each person. Sign in the first time you open them.' : 'YouTube and Gmail run in your own Chrome, placed inside this window, so you’re signed in here if you are there.'} Twitch and Kick play without an account, and take a username and password.\n10. In Yahoo Mail and Outlook, sign in once with your email and password.\n11. Amazon Shopping keeps its own login. The arrows at the bottom of the window go back and forward.\n\nEvery tab remembers its own login when you reopen Relay or restart your ${IS_MAC ? 'Mac' : 'PC'}.\n\n${IS_MAC
+      ? 'Relay stays in the Dock when you close its window. Locking closes tabs and pauses notifications. Click its Dock icon to reopen it, or press ⌘Q to quit.\n\nShortcuts: ⌘1 to ⌘9 choose a tab · drag a tab to move it · Ctrl+Tab switch · ⌘R reload.'
+      : 'Closing the window keeps Relay in the tray. Locking closes tabs and pauses notifications. To quit, right-click the tray icon and choose Quit.\n\nShortcuts: Ctrl+1 to Ctrl+9 choose a tab · drag a tab to move it · Ctrl+Tab switch · Ctrl+R reload.'}\n\nRelay is an independent wrapper for WhatsApp Web, Messenger, Instagram, LinkedIn, Telegram, Discord, YouTube, Twitch, Kick, Gmail, Yahoo Mail, Outlook and Amazon. Features depend on those websites; desktop calling may not be available.`,
+    buttons: ['Got it']
+  });
+}
+
+async function resetAccount() {
+  const account = accounts.get(activeId);
+  if (!account) return;
+  const again = account.kind === 'whatsapp'
+    ? 'You’ll need to scan a QR code again. Your messages on your phone and the other tabs are unaffected. You can also remove this linked device from your phone.'
+    : 'You’ll need to log in again. Your messages and the other tabs are unaffected.';
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'warning', title: `Reset ${account.label} login`, message: `Unlink ${account.label} from this app?`,
+    detail: `This clears the saved ${account.label} session on this computer. ${again}`,
+    buttons: ['Cancel', `Reset ${account.label}`], defaultId: 0, cancelId: 0
+  });
+  if (response !== 1 || !win || win.isDestroyed() || accounts.get(account.id) !== account) return;
+  // The next login on this tab is asked again before using the microphone or camera.
+  if (settings.allowedMedia) delete settings.allowedMedia[account.id];
+  queueSave();
+  const contents = account.view.webContents;
+  account.ready = false;
+  account.loading = true;
+  account.error = '';
+  account.unread = 0;
+  account.seen = 0;
+  layoutViews();
+  publish();
+  try {
+    // Stop the app and its workers before clearing this partition, so they cannot rewrite credentials.
+    await contents.loadURL('about:blank');
+    const ses = contents.session;
+    await ses.clearStorageData();
+    await ses.clearCache();
+    await ses.clearAuthCache();
+    await ses.closeAllConnections();
+    await contents.loadURL(account.url);
+  } catch (error) { failAccount(account, error); }
+}
+
+function setOpenAtLogin(enabled) {
+  settings.openAtLogin = enabled;
+  app.setLoginItemSettings({ openAtLogin: enabled, args: ['--hidden'] });
+  queueSave();
+}
+
+// Only the installed app registers itself; a development run would register electron.exe.
+function startupMenuItems() {
+  if (!app.isPackaged || !['win32', 'darwin'].includes(process.platform)) return [];
+  return [{ label: IS_MAC ? 'Open at login' : 'Start with Windows', type: 'checkbox', checked: settings.openAtLogin !== false, click: (item) => setOpenAtLogin(item.checked) }];
+}
+
+function setClaudeAccess(enabled) {
+  if (people.enabled) return;
+  settings.claudeAccess = enabled;
+  queueSave();
+  if (enabled) claudeDoor.start().catch((error) => setStatus(`Claude couldn’t be let in: ${error.message}`));
+  else claudeDoor.stop();
+}
+
+function claudeMenuItems() {
+  if (people.enabled) return [];
+  return [{ label: 'Let Claude read and send', type: 'checkbox', checked: settings.claudeAccess !== false, click: (item) => setClaudeAccess(item.checked) }];
+}
+
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+const runInTab = (contents, fn, ...args) => contents.executeJavaScriptInIsolatedWorld(CLAUDE_WORLD, [{ code: `(${fn})(${args.map((arg) => JSON.stringify(arg)).join(', ')})` }]);
+
+// A tab that isn't on screen (the window in the tray, or another tab chosen) draws no
+// frames, so a list the site renders on its next frame, like WhatsApp's chats, stays empty.
+// Capturing the page makes it draw one; stayHidden keeps it hidden to the site, so it
+// never counts as seen. Keep it drawing for `ms`, then until the page looks drawn
+// (drawnInPage), for at most DRAW_PATIENCE more.
+async function drawFor(contents, ms) {
+  const start = Date.now();
+  for (;;) {
+    await contents.capturePage(undefined, { stayHidden: true }).catch(() => {});
+    await wait(100);
+    const elapsed = Date.now() - start;
+    if (elapsed >= ms && (elapsed >= ms + DRAW_PATIENCE || await runInTab(contents, drawnInPage).catch(() => true))) return;
+  }
+}
+const sameText = (a, b) => String(a).replace(/\s+/g, '') === String(b).replace(/\s+/g, '');
+
+function pressKey(contents, keyCode, modifiers = []) {
+  contents.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+  contents.sendInputEvent({ type: 'char', keyCode: keyCode === 'Return' ? '\r' : keyCode, modifiers });
+  contents.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
+}
+
+async function clearFocused(contents) {
+  contents.selectAll();
+  contents.delete();
+  await wait(100);
+}
+
+function claudeTabs() {
+  if (people.enabled) return [];
+  return orderedAccounts().filter(account => account.kind !== 'shopping')
+    .map(({ id, label, title, ready, error, unread }) => ({ id, label, title, ready, error, unread, active: id === activeId }));
+}
+
+const notLoaded = (account) => account.docked ? `${account.title} runs in Chrome, where Relay can’t read it.` : account.error || (account.external ? `${account.title} opens in Chrome, outside Relay.` : !onVisibleBar(account.id) ? 'This app isn’t currently on the bar.' : account.asleep ? 'This tab loads when the user first opens it.' : 'This tab hasn’t finished loading.');
+
+// The tab's page, if it is loaded and still on its own site.
+function claudeContents(account) {
+  if (people.enabled || accounts.get(account.id) !== account) return null;
+  const contents = account.view.webContents;
+  return onVisibleBar(account.id) && account.ready && contents && !contents.isDestroyed() && isAccountURL(account, contents.getURL()) ? contents : null;
+}
+
+// A tab that isn't the one shown draws nothing, not even for capturePage, so its page can be
+// blank (WhatsApp lists no chats until it has been on screen once). For Claude's work it is
+// shown under the tab on screen, which covers it, and hidden again after.
+async function drawnForClaude(id, task) {
+  if (people.enabled) return null;
+  const account = accounts.get(id);
+  // Shopping sessions, including sign-in and orders, stay outside the chat tools.
+  if (account?.kind === 'shopping') return null;
+  if (!account || !onVisibleBar(id) || id === activeId || !win || win.isDestroyed()) return task();
+  const active = accounts.get(activeId)?.view;
+  const children = win.contentView.children;
+  if (active && children.indexOf(account.view) > children.indexOf(active)) {
+    const focused = active.webContents.isFocused();
+    win.contentView.addChildView(active); // Re-adding a view makes it the topmost one.
+    win.contentView.addChildView(tipView); // The tooltips stay above every site.
+    if (focused) active.webContents.focus();
+  }
+  account.drawing = true;
+  layoutViews();
+  try {
+    return await task();
+  } finally {
+    account.drawing = false;
+    layoutViews();
+  }
+}
+
+async function claudeRead(id) {
+  const account = accounts.get(id);
+  if (!account || !onVisibleBar(id)) return null;
+  const about = { id, title: account.title, unread: account.unread };
+  const contents = claudeContents(account);
+  if (!contents) return { ...about, ready: false, error: notLoaded(account) };
+  await drawFor(contents, READ_DRAW);
+  const page = await runInTab(contents, readInPage);
+  return { ...about, ready: true, url: contents.getURL(), ...page };
+}
+
+async function claudeOpen(id, name) {
+  const account = accounts.get(id);
+  if (!account) return null;
+  const contents = claudeContents(account);
+  if (!contents) return { id, opened: false, reason: notLoaded(account) };
+  // A link to a page on the tab's own site (a Discord message link, say) opens that page.
+  if (/^https:\/\//i.test(name)) {
+    if (!isAccountURL(account, name)) return { id, opened: false, reason: `That link isn’t on ${account.title}’s own site.` };
+    try {
+      await contents.loadURL(name);
+    } catch {
+      return { id, opened: false, reason: 'That link didn’t open.' };
+    }
+    await drawFor(contents, OPEN_SETTLE);
+    return { opened: true, chat: name, ...(await claudeRead(id)) };
+  }
+  if (account.media) return { id, opened: false, reason: `${account.title} has no chat list. Give an https link on its own site instead.` };
+  await drawFor(contents, READ_DRAW);
+  let result = await runInTab(contents, openInPage, name);
+  if (!result?.opened && account.kind === 'whatsapp' && result?.visible && await runInTab(contents, focusSearchInPage)) {
+    // Not among the chats shown: look it up with WhatsApp's own search, then clear the search.
+    await clearFocused(contents);
+    await contents.insertText(name);
+    await drawFor(contents, SEARCH_SETTLE);
+    result = await runInTab(contents, openInPage, name);
+    if (await runInTab(contents, focusSearchInPage)) await clearFocused(contents);
+  }
+  if (!result?.opened) return { id, ...result };
+  await drawFor(contents, OPEN_SETTLE);
+  return { ...result, ...(await claudeRead(id)) };
+}
+
+// Sends one text message the way the user would: open the chat, type, press Send. It stops
+// before sending when the open chat isn't the one asked for, the message box holds the
+// user's draft, or the box doesn't hold exactly the text given.
+async function claudeSend(id, name, text) {
+  const account = accounts.get(id);
+  if (!account) return null;
+  if (account.media || account.mail) return { id, sent: false, reason: `Relay doesn’t let Claude send in ${account.title}.` };
+  const opened = await claudeOpen(id, name);
+  if (!opened.opened) return { ...opened, sent: false };
+  const contents = claudeContents(account);
+  const stop = (reason, extra = {}) => ({ id, chat: opened.chat, sent: false, reason, ...extra });
+  if (!contents) return stop('The tab stopped before the message could be typed.');
+  const shown = account.kind === 'whatsapp' ? `${opened.open?.chat || ''} ${opened.open?.status || ''}` : opened.text || '';
+  if (!shown.toLowerCase().includes(String(opened.chat).toLowerCase())) return stop(`The chat on screen isn’t "${opened.chat}". Nothing was sent.`);
+  const focus = await runInTab(contents, composerInPage, 'focus');
+  if (!focus.ok) return stop(focus.reason || 'Couldn’t put the cursor in the message box. Nothing was sent.', focus.draft ? { draft: focus.draft } : {});
+  const lines = text.split('\n');
+  for (const [index, line] of lines.entries()) {
+    if (index) pressKey(contents, 'Return', ['shift']);
+    if (line) await contents.insertText(line);
+  }
+  await drawFor(contents, 300);
+  const typed = await runInTab(contents, composerInPage, 'text');
+  if (!typed.ok || !sameText(typed.text, text)) {
+    await clearFocused(contents);
+    return stop('The message box didn’t take the text exactly as written, so it was cleared and nothing was sent.', { typed: typed.text });
+  }
+  const stillTyped = async () => !!(await runInTab(contents, composerInPage, 'text')).text;
+  if ((await runInTab(contents, composerInPage, 'send')).ok) {
+    // Give a slow site a second chance to empty the box, so Enter can't send it twice.
+    await drawFor(contents, SEND_SETTLE);
+    if (await stillTyped()) await drawFor(contents, SEND_SETTLE * 2);
+  }
+  // No Send button, or it ignored the click: Enter sends.
+  if (await stillTyped()) {
+    pressKey(contents, 'Return');
+    await drawFor(contents, SEND_SETTLE);
+  }
+  const left = await runInTab(contents, composerInPage, 'text');
+  if (left.text) return stop('The message is still in the message box. It may not have gone out.', { typed: left.text });
+  return { ...(await claudeRead(id)), chat: opened.chat, sent: true };
+}
+
+function showMenu() {
+  const label = accounts.get(activeId)?.label;
+  // Chrome zooms its own pages (Ctrl and the wheel), and its login is the user's everyday one.
+  const ours = !!label && !accounts.get(activeId).docked;
+  Menu.buildFromTemplate([
+    { label: `Reload ${label || 'tab'}`, enabled: !!label, accelerator: 'CmdOrCtrl+R', click: reloadAccount },
+    { label: 'Linking help', click: showHelp },
+    { type: 'separator' },
+    { label: 'Zoom in', enabled: ours, accelerator: 'CmdOrCtrl+Plus', click: () => adjustZoom(0.1) },
+    { label: 'Zoom out', enabled: ours, accelerator: 'CmdOrCtrl+-', click: () => adjustZoom(-0.1) },
+    { label: 'Actual size', enabled: ours, accelerator: 'CmdOrCtrl+0', click: () => adjustZoom(0) },
+    { type: 'separator' },
+    { label: 'Move tab left', enabled: !!label && tabOrder()[0] !== activeId, click: () => moveActiveTab(-1) },
+    { label: 'Move tab right', enabled: !!label && tabOrder().at(-1) !== activeId, click: () => moveActiveTab(1) },
+    { label: 'Add or remove apps…', click: () => setEditing(true, 'apps') },
+    { label: 'Notifications…', click: () => setEditing(true, 'notifications') },
+    { label: 'Themes…', click: () => setEditing(true, 'themes') },
+    { label: 'Sessions…', click: () => setEditing(true, 'sessions') },
+    { type: 'separator' },
+    { label: 'Open downloads folder', click: () => shell.openPath(app.getPath('downloads')) },
+    { label: `Reset ${label || 'tab'} login…`, enabled: ours, click: resetAccount },
+    { type: 'separator' },
+    ...claudeMenuItems(),
+    ...startupMenuItems(),
+    { label: 'Quit Relay', accelerator: 'CmdOrCtrl+Q', click: () => app.quit() }
+  ]).popup({ window: win });
+}
+
+// Right-clicking a tab.
+function showTabMenu(id) {
+  if (!tabOrder().includes(id)) return;
+  const { title } = accounts.get(id);
+  Menu.buildFromTemplate([
+    { label: `Remove ${title} from the bar`, enabled: appBar.siteOrder(workspace).some((site) => site !== id), click: () => { setOnBar(id, false); setStatus(`${title} is off the bar. Bring it back in Settings → Apps. You’re still signed in.`); } },
+    { type: 'separator' },
+    { label: 'Add or remove apps…', click: () => setEditing(true, 'apps') }
+  ]).popup({ window: win });
+}
+
+function buildTrayMenu() {
+  if (people.locked) return Menu.buildFromTemplate([
+    { label: 'Unlock Relay', click: showWindow },
+    { label: 'Quit Relay', click: () => app.quit() }
+  ]);
+  return Menu.buildFromTemplate([
+    { label: 'Open Relay', click: showWindow },
+    ...(people.enabled ? [{ label: 'Lock Relay', click: lockRelay }] : []),
+    { type: 'separator' },
+    ...orderedAccounts().map((account) => ({ label: `${account.label}${account.unread ? ` (${account.unread})` : ''}`, click: () => showAccount(account.id) })),
+    { type: 'separator' },
+    ...claudeMenuItems(),
+    ...startupMenuItems(),
+    { label: 'Quit Relay', click: () => app.quit() }
+  ]);
+}
+
+function createTray() {
+  // On a Mac the Dock icon does the tray's job: its badge counts unread messages, a click
+  // reopens the window and its menu jumps to a tab.
+  if (IS_MAC) return;
+  try {
+    tray = new Tray(TRAY_ICON_PATH);
+  } catch (error) {
+    console.error('Could not create the tray icon:', error.message);
+    return;
+  }
+  tray.setToolTip('Relay');
+  tray.on('click', showWindow);
+  tray.on('right-click', () => tray.popUpContextMenu(buildTrayMenu()));
+}
+
+function paintLockFrame() {
+  if (!win || win.isDestroyed()) return;
+  const dark = nativeTheme.shouldUseDarkColors;
+  const color = dark ? '#151719' : '#f8f9f7';
+  win.setBackgroundColor(color);
+  if (!IS_MAC) win.setTitleBarOverlay({ color, symbolColor: dark ? '#eff1ef' : '#27312e', height: 40 });
+}
+
+// Locking removes every native surface, including docked Chrome and tooltips.
+// A lock document gets its own IPC allowlist and no account state.
+function showLock() {
+  Menu.setApplicationMenu(null);
+  if (IS_MAC) {
+    app.dock?.setMenu(Menu.buildFromTemplate([]));
+    app.dock?.setBadge('');
+  }
+  win.setTitle('Relay · Locked');
+  tray?.setToolTip('Relay · Locked');
+  paintLockFrame();
+  return win.loadURL(LOCK_URL).then(() => {
+    if (people.locked && win && !win.isDestroyed()) win.webContents.navigationHistory.clear();
+  });
+}
+
+function lockRelay(requested) {
+  if (!win || win.isDestroyed() || !people.enabled) return;
+  if (people.locked) {
+    sessionEpoch++;
+    people.lock(); // Also cancel an unlock in progress on suspend.
+    win.webContents.send('duo:clear-pin');
+    return;
+  }
+  clearTimeout(savingTimer);
+  saveSettings();
+  preferredPerson = typeof requested === 'string' ? requested : people.id;
+  people.lock();
+  sessionEpoch++;
+  win.webContents.send('duo:cover');
+  clearTimeout(statusTimer);
+  clearTimeout(themeTimer);
+  clearTimeout(tipTimer);
+  deniedMedia.clear();
+  setDockShortcuts(false);
+  dockInFront = null;
+  try { claudeDoor?.stop(); } catch (error) { console.error('Could not finish closing chat access', error); }
+  const old = [...accounts.values()];
+  accounts.clear();
+  for (const account of old) {
+    account.asleep = true;
+    cancelAlerts(account);
+    clearTimeout(account.clearTimer);
+    account.dock?.hide();
+    account.view.setVisible(false);
+    win.contentView.removeChildView(account.view);
+    account.view.webContents.close();
+  }
+  if (tipView) {
+    win.contentView.removeChildView(tipView);
+    tipView.webContents.close();
+    tipView = null;
+  }
+  draining = Promise.all([sessionPersistence.flush(), docks?.finish()]);
+  docks = null;
+  editing = focusMode = false;
+  transientStatus = '';
+  settingsPage = 'apps';
+  activeId = null;
+  if (win.isFullScreen()) win.setFullScreen(false);
+  void showLock().catch(error => {
+    console.error('Could not display the lock screen', error);
+    win?.hide();
+  });
+}
+
+async function openSession() {
+  const epoch = sessionEpoch;
+  setApplicationMenu();
+  for (const definition of ACCOUNTS) createAccount(definition);
+  createTipView().catch((error) => console.error('Could not load the tooltips:', error.message));
+  layoutViews();
+  try {
+    await win.loadURL(SHELL_URL);
+  } catch (error) {
+    if (epoch === sessionEpoch) throw error;
+    return;
+  }
+  if (epoch !== sessionEpoch || !win || win.isDestroyed()) return;
+  win.webContents.navigationHistory.clear();
+  if (accounts.get(activeId)?.docked && win.isVisible()) wake(accounts.get(activeId));
+  publish();
+}
+
+async function profileAction(action, data) {
+  const epoch = sessionEpoch;
+  if (action === 'unlock') await draining;
+  if (epoch !== sessionEpoch) return 'Session changed.';
+  let error;
+  try { error = await people.request(action, data); }
+  catch { return 'Could not save your profile. Please try again.'; }
+  if (error) return error;
+  if (action === 'unlock') {
+    readSettings();
+    refreshTheme(true);
+    void openSession().catch(() => lockRelay());
+  } else if (action === 'setup') {
+    // Reopen under the new Chrome profile before any other person can use Relay.
+    lockRelay();
+  } else {
+    if (action === 'disable') {
+      setApplicationMenu();
+      if (settings.claudeAccess !== false) claudeDoor.start().catch(error => console.error('Could not resume chat access', error));
+    }
+    publish();
+  }
+}
+
+function setApplicationMenu() {
+  const labels = Object.fromEntries(ACCOUNTS.map((account) => [account.id, account.label]));
+  const template = [
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
+    { label: 'File', submenu: [...tabOrder().map((id, index) => ({ label: labels[id], ...(index < 9 ? { accelerator: `CmdOrCtrl+${index + 1}` } : {}), click: () => showAccount(id) })), { type: 'separator' }, IS_MAC ? { role: 'close' } : { role: 'quit' }] },
+    { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
+    { label: 'View', submenu: [{ label: 'Reload account', accelerator: 'CmdOrCtrl+R', click: reloadAccount }, { label: 'Next account', accelerator: 'Ctrl+Tab', click: () => switchAccount(nextAccountId(1)) }, { label: 'Previous account', accelerator: 'Ctrl+Shift+Tab', click: () => switchAccount(nextAccountId(-1)) }, { type: 'separator' }, { label: 'Zoom in', accelerator: 'CmdOrCtrl+Plus', click: () => adjustZoom(0.1) }, { label: 'Zoom out', accelerator: 'CmdOrCtrl+-', click: () => adjustZoom(-0.1) }, { label: 'Actual size', accelerator: 'CmdOrCtrl+0', click: () => adjustZoom(0) }, { role: 'togglefullscreen' }] },
+    ...(IS_MAC ? [{ role: 'windowMenu' }] : []),
+    { label: 'Help', submenu: [{ label: 'Link your accounts', click: showHelp }] }
+  ];
+  if (people.enabled) template.find(item => item.label === 'File').submenu.unshift(
+    { label: 'Lock Relay', accelerator: 'CmdOrCtrl+Shift+L', click: lockRelay }, { type: 'separator' });
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  if (IS_MAC) app.dock?.setMenu(Menu.buildFromTemplate(tabOrder().map((id) => ({ label: labels[id], click: () => showAccount(id) }))));
+}
+
+async function createWindow() {
+  exitFlushPromise = undefined;
+  exitFlushed = false;
+  quitPending = false;
+  readSettings();
+  const bounds = settings.bounds || {};
+  refreshTheme(true);
+  const theme = THEMES[frameMode()];
+  win = new BrowserWindow({
+    width: Math.max(960, Math.min(bounds.width || 1380, 2400)),
+    height: Math.max(680, Math.min(bounds.height || 920, 1600)),
+    minWidth: 960, minHeight: 680,
+    title: 'Relay', backgroundColor: frameColor(),
+    icon: ICON_PATH,
+    show: false, autoHideMenuBar: true,
+    titleBarStyle: 'hidden',
+    // macOS keeps its traffic lights, centred in the 36 px title row; Windows gets an overlay.
+    ...(IS_MAC ? { trafficLightPosition: { x: 16, y: 11 } } : { titleBarOverlay: { color: frameColor(), symbolColor: theme.symbols, height: 40 } }),
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true }
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  readSystemMode = watchSystemMode(win, needsSystemMode, mode => {
+    if (people.locked || mode === systemMode) return;
+    systemMode = mode;
+    applyTheme();
+    publish();
+  });
+  win.webContents.on('will-navigate', (event, url) => {
+    if (url !== (people.locked ? LOCK_URL : SHELL_URL)) event.preventDefault();
+  });
+  win.on('resize', () => { layoutViews(); queueSave(); });
+  // Maximizing can settle a moment later, two pixels taller, without another 'resize'.
+  win.contentView.on('bounds-changed', layoutViews);
+  win.on('move', () => { if (accounts.get(activeId)?.docked) layoutViews(); queueSave(); });
+  win.on('show', () => { if (accounts.get(activeId)?.docked) wake(accounts.get(activeId)); layoutViews(); });
+  win.on('hide', layoutViews);
+  win.on('restore', layoutViews);
+  win.on('maximize', queueSave);
+  win.on('unmaximize', queueSave);
+  win.on('enter-full-screen', layoutViews);
+  win.on('leave-full-screen', layoutViews);
+  win.on('focus', markSeen);
+  win.on('blur', () => { void sessionPersistence.flush(); });
+  win.on('minimize', () => { if (people.minimize) lockRelay(); else void sessionPersistence.flush(); });
+  const saveForWindowsShutdown = () => {
+    quitting = true;
+    clearTimeout(savingTimer);
+    saveSettings();
+    void docks?.finish();
+    void sessionPersistence.flush();
+  };
+  // These events run on Windows restart/logoff, when before-quit may not run.
+  // Do not block or cancel the user's Windows shutdown.
+  win.on('query-session-end', saveForWindowsShutdown);
+  win.on('session-end', saveForWindowsShutdown);
+  const closingWindow = win;
+  let closePending = false;
+  win.on('close', (event) => {
+    if (!quitting && (tray || IS_MAC)) {
+      // Keep running in the tray so notifications keep arriving.
+      event.preventDefault();
+      hideToTray();
+      return;
+    }
+    if (!exitFlushed) {
+      event.preventDefault();
+      if (!closePending) {
+        closePending = true;
+        void flushBeforeExit().then(() => { if (!closingWindow.isDestroyed()) closingWindow.close(); });
+      }
+      return;
+    }
+    for (const account of accounts.values()) {
+      const contents = account.view.webContents;
+      if (contents && !contents.isDestroyed()) contents.close();
+    }
+    if (tipView && !tipView.webContents.isDestroyed()) tipView.webContents.close();
+  });
+  win.on('closed', () => {
+    for (const account of accounts.values()) {
+      clearTimeout(account.alertTimer);
+      clearTimeout(account.clearTimer);
+    }
+    clearTimeout(tipTimer);
+    clearTimeout(themeTimer);
+    readSystemMode = null;
+    win = null;
+    tipView = null;
+    docks = null;
+    accounts.clear();
+  });
+  if (people.locked) await showLock();
+  else await openSession();
+  if (launchHidden && (tray || IS_MAC)) {
+    pendingMaximize = !!settings.maximized;
+  } else {
+    if (settings.maximized) win.maximize();
+    win.show();
+  }
+  launchHidden = false;
+  publish();
+}
+
+function registerIPC() {
+  function handle(channel, handler, locked = false) {
+    ipcMain.handle(channel, (event, ...args) => {
+      if (people.locked !== locked || !win || event.sender !== win.webContents ||
+          event.senderFrame !== win.webContents.mainFrame || event.senderFrame.url !== (locked ? LOCK_URL : SHELL_URL)) {
+        throw new Error('Untrusted IPC sender');
+      }
+      return handler(...args);
+    });
+  }
+  handle('duo:people', () => ({ people: people.list(), preferred: preferredPerson }), true);
+  handle('duo:unlock', data => profileAction('unlock', data), true);
+  handle('duo:profile', profileAction);
+  handle('duo:lock', lockRelay);
+  handle('duo:state', getState);
+  handle('duo:workspace', switchWorkspace);
+  handle('duo:notifications', setNotifications);
+  handle('duo:switch', (id) => { switchAccount(id); return getState(); });
+  handle('duo:reorder', (ids) => { reorderTabs(ids); return getState(); });
+  handle('duo:group-apps', setGroupApps);
+  handle('duo:toggle-focus', toggleFocus);
+  handle('duo:reload', reloadAccount);
+  handle('duo:browse', browse);
+  handle('duo:help', showHelp);
+  handle('duo:menu', showMenu);
+  handle('duo:tip', showTip);
+  handle('duo:tab-menu', showTabMenu);
+  handle('duo:edit', setEditing);
+  handle('duo:theme', setTheme);
+  handle('duo:theme-schedule', setThemeSchedule);
+  handle('duo:site-mode', setSiteMode);
+  handle('duo:theme-motion', setThemeMotion);
+  handle('duo:on-bar', setOnBar);
+  // A docked Chrome window covers the tooltips, so it makes room for each one.
+  ipcMain.on('duo:tip-drawn', (event, { x, y, width, height }) => {
+    if (event.sender === tipView?.webContents) accounts.get(activeId)?.dock?.cut({ x, y: TIP_TOP + y, width, height, radius: 8 });
+  });
+  // Sent by service-preload.cjs when a site shows or clicks one of its own notifications.
+  ipcMain.on('duo:notification', (event, kind) => {
+    const account = [...accounts.values()].find((candidate) => candidate.view.webContents === event.sender);
+    if (!account || event.senderFrame !== event.sender.mainFrame || !isAccountURL(account, event.senderFrame?.url)) return;
+    if (!canNotify(account.id)) return;
+    if (kind === 'show') account.nativeShownAt = Date.now();
+    else if (kind === 'click') showAccount(account.id);
+  });
+  // Sent by service-preload.cjs when a site sets its app badge; only Telegram's and Outlook's count.
+  ipcMain.on('duo:badge', (event, count) => {
+    const account = [...accounts.values()].find((candidate) => candidate.view.webContents === event.sender);
+    if (!account?.badgeUnread || event.senderFrame !== event.sender.mainFrame || !isAccountURL(account, event.senderFrame?.url)) return;
+    if (!Number.isSafeInteger(count) || count < 0) return;
+    // Outlook sets the same flag again for each new mail, and each one deserves its notification.
+    if (account.badgeDot && count) account.seen = 0;
+    else if (count === account.unread) return;
+    setUnread(account, count);
+  });
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('before-quit', (event) => {
+    quitting = true;
+    if (exitFlushed) return;
+    event.preventDefault();
+    if (!quitPending) {
+      quitPending = true;
+      void flushBeforeExit().then(() => app.quit());
+    }
+  });
+  app.on('will-quit', () => {
+    clearInterval(idleTimer);
+    claudeDoor?.stop();
+    sessionPersistence.stop();
+    clearTimeout(savingTimer);
+    clearTimeout(statusTimer);
+  });
+  app.on('second-instance', showWindow);
+  app.whenReady().then(async () => {
+    // Development and test runs (plain electron.exe) get their own ID. Sharing the installed
+    // app's ID let Windows show electron.exe's icon on the installed app's taskbar button.
+    app.setAppUserModelId(app.isPackaged ? APP_ID : `${APP_ID}.dev`);
+    if (IS_MAC && app.isPackaged && app.getLoginItemSettings().wasOpenedAtLogin) launchHidden = true;
+    sessionPersistence.track(session.defaultSession);
+    sessionPersistence.start();
+    people = createPeople(app.getPath('userData'));
+    powerMonitor.on('lock-screen', lockRelay);
+    powerMonitor.on('suspend', () => {
+      if (people.enabled) lockRelay();
+      else { saveSettings(); void sessionPersistence.flush(); }
+    });
+    powerMonitor.on('resume', () => { if (win && !people.locked) refreshTheme(); });
+    idleTimer = setInterval(() => {
+      if (people.idle && powerMonitor.getSystemIdleTime() >= people.idle) lockRelay();
+    }, 1000);
+    nativeTheme.on('updated', () => {
+      if (people.locked) return paintLockFrame();
+      applyTheme();
+      publish();
+    });
+    createTray();
+    registerIPC();
+    claudeDoor = createClaudeDoor({ file: path.join(app.getPath('userData'), 'claude-door.json'), listTabs: claudeTabs,
+      readTab: (id) => drawnForClaude(id, () => claudeRead(id)),
+      openChat: (id, name) => drawnForClaude(id, () => claudeOpen(id, name)),
+      sendMessage: (id, name, text) => drawnForClaude(id, () => claudeSend(id, name, text)) });
+    await createWindow();
+    if (!people.locked && app.isPackaged && ['win32', 'darwin'].includes(process.platform)) setOpenAtLogin(settings.openAtLogin !== false);
+    if (!people.enabled && settings.claudeAccess !== false) claudeDoor.start().catch((error) => console.error('Could not open the door for Claude:', error.message));
+    // A Dock click reopens the hidden window.
+    app.on('activate', () => {
+      if (win && !win.isDestroyed()) showWindow();
+      else createWindow().catch(console.error);
+    });
+  }).catch((error) => { dialog.showErrorBox('Relay couldn’t start', error.message); app.quit(); });
+  app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+}

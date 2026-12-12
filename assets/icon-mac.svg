@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- macOS app icon: icon.svg's stack on a white tile, on Apple's 1024 px grid (an 824 px rounded
+       square, 100 px in from each edge, with the standard drop shadow below it). -->
+  <defs>
+    <linearGradient id="front" gradientUnits="userSpaceOnUse" x1="60" y1="290" x2="780" y2="960"><stop offset="0" stop-color="#34e0a1"/><stop offset=".45" stop-color="#0fab7d"/><stop offset="1" stop-color="#046653"/></linearGradient>
+    <linearGradient id="mid" gradientUnits="userSpaceOnUse" x1="170" y1="160" x2="900" y2="820"><stop offset="0" stop-color="#5aa4ff"/><stop offset=".5" stop-color="#2d78ff"/><stop offset="1" stop-color="#1a52dc"/></linearGradient>
+    <linearGradient id="back" gradientUnits="userSpaceOnUse" x1="290" y1="30" x2="1020" y2="700"><stop offset="0" stop-color="#bb7cff"/><stop offset=".5" stop-color="#8d4bfb"/><stop offset="1" stop-color="#6328dc"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/><stop offset=".75" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient>
+    <clipPath id="in-front"><path d="M232 256H611C763 256 843 336 843 488V730C843 882 763 962 611 962H262L112 1050C74 1072 38 1046 50 1004L80 914C28 866 0 802 0 730V488C0 336 80 256 232 256Z"/></clipPath><clipPath id="in-mid"><path d="M348 134H727C879 134 959 214 959 366V608C959 760 879 840 727 840H348C196 840 116 760 116 608V366C116 214 196 134 348 134Z"/></clipPath><clipPath id="in-back"><path d="M464 12H843C995 12 1075 92 1075 244V486C1075 638 995 718 843 718H464C312 718 232 638 232 486V244C232 92 312 12 464 12Z"/></clipPath>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="26"/></filter>
+    <filter id="edge" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="5"/></filter>
+    <filter id="mark" filterUnits="userSpaceOnUse" x="180" y="300" width="500" height="640"><feDropShadow dx="0" dy="10" stdDeviation="11" flood-color="#02382c" flood-opacity=".42"/></filter>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e6ebee"/></linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#000" flood-opacity="0.3"/></filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#tile)" filter="url(#shadow)"/>
+  <g transform="translate(211 212) scale(.56)">
+  <path d="M464 12H843C995 12 1075 92 1075 244V486C1075 638 995 718 843 718H464C312 718 232 638 232 486V244C232 92 312 12 464 12Z" fill="url(#back)"/>
+  <g clip-path="url(#in-back)"><path d="M348 134H727C879 134 959 214 959 366V608C959 760 879 840 727 840H348C196 840 116 760 116 608V366C116 214 196 134 348 134Z" transform="translate(10 -2)" fill="#1d0a66" opacity=".6" filter="url(#soft)"/><path d="M464 12H843C995 12 1075 92 1075 244V486C1075 638 995 718 843 718H464C312 718 232 638 232 486V244C232 92 312 12 464 12Z" fill="none" stroke="url(#rim)" stroke-width="14" filter="url(#edge)"/></g>
+  <path d="M348 134H727C879 134 959 214 959 366V608C959 760 879 840 727 840H348C196 840 116 760 116 608V366C116 214 196 134 348 134Z" fill="url(#mid)"/>
+  <g clip-path="url(#in-mid)"><path d="M232 256H611C763 256 843 336 843 488V730C843 882 763 962 611 962H262L112 1050C74 1072 38 1046 50 1004L80 914C28 866 0 802 0 730V488C0 336 80 256 232 256Z" transform="translate(10 -2)" fill="#04205f" opacity=".6" filter="url(#soft)"/><path d="M348 134H727C879 134 959 214 959 366V608C959 760 879 840 727 840H348C196 840 116 760 116 608V366C116 214 196 134 348 134Z" fill="none" stroke="url(#rim)" stroke-width="14" filter="url(#edge)"/></g>
+  <path d="M232 256H611C763 256 843 336 843 488V730C843 882 763 962 611 962H262L112 1050C74 1072 38 1046 50 1004L80 914C28 866 0 802 0 730V488C0 336 80 256 232 256Z" fill="url(#front)"/>
+  <g clip-path="url(#in-front)"><path d="M232 256H611C763 256 843 336 843 488V730C843 882 763 962 611 962H262L112 1050C74 1072 38 1046 50 1004L80 914C28 866 0 802 0 730V488C0 336 80 256 232 256Z" fill="none" stroke="url(#rim)" stroke-width="14" filter="url(#edge)"/></g>
+  <path d="M332 449L517 610L332 771" fill="none" stroke="#fff" stroke-width="124" stroke-linecap="round" stroke-linejoin="round" filter="url(#mark)"/>
+  </g>
+</svg>

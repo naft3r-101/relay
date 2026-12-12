@@ -1,0 +1,201 @@
+/* Settings and the quick lock in the status bar */
+.settings nav { --page-width: 128px; }
+.settings nav:has(#sessions-page[aria-pressed=true])::before { translate: 300% 0; }
+#quick-lock {
+  display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px;
+  font-weight: 600; border-radius: 7px; background: transparent; color: var(--ink); border: none;
+}
+#quick-lock:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+#quick-lock svg { width: 14px; height: 14px; }
+#quick-lock span, .person-row strong { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+#quick-lock span { max-width: 108px; }
+/* Portraits share an atlas so switching profiles never needs a network request. */
+.person-avatar {
+  display: block; width: 38px; aspect-ratio: 1; flex: none; border-radius: 50%;
+  background: var(--wash, #e5e8e8) url("../assets/portraits.svg") 0 50% / 400% 100% no-repeat;
+}
+.person-avatar[data-color="1"] { background-position-x: 33.3333%; }
+.person-avatar[data-color="2"] { background-position-x: 66.6667%; }
+.person-avatar[data-color="3"] { background-position-x: 100%; }
+
+#sessions { max-width: 604px; margin: 0 auto; padding-top: 12px; }
+#sessions button { display: inline-flex; gap: 5px; align-items: center; justify-content: center; }
+.people-action {
+  color: var(--control); font-size: 13px; font-weight: 580; border: none;
+  border-radius: 8px; min-height: 32px; padding: 0 10px; background: transparent; flex: none;
+}
+.people-action svg { width: 15px; height: 15px; stroke-width: 1.9; }
+.people-action:hover { background: color-mix(in srgb, var(--control) 8%, transparent); }
+.people-action:disabled { opacity: .5; }
+.people-heading, .person-row, .lock-row, .lock-note { display: flex; align-items: center; gap: 14px; }
+.people-heading, .lock-note { justify-content: space-between; }
+.people-heading { margin: 0 -10px 6px 0; }
+.people-heading h2 { font-size: 17px; letter-spacing: -.4px; }
+#people-list { max-height: 194px; overflow-y: auto; margin: 0 -10px 22px; padding: 0 10px; }
+.person-row { min-height: 64px; }
+.person-row + .person-row, .lock-row + .lock-row { border-top: 1px solid var(--edge); }
+.person-row strong { flex: 1; font-size: 14px; font-weight: 580; }
+.person-row small { margin-left: 9px; font-size: 12px; font-weight: 420; color: var(--muted); }
+.person-row .people-action {
+  min-width: 80px; background: var(--wash); color: var(--ink); font-weight: 540;
+}
+.person-row .people-action:hover { background: color-mix(in srgb, var(--ink) 7%, var(--wash)); }
+.lock-row { min-height: 53px; font-size: 14px; cursor: pointer; }
+.lock-row svg { color: var(--muted); width: 18px; height: 18px; }
+.lock-row select, #minimize-lock { margin: 0 0 0 auto; cursor: pointer; }
+.lock-row select {
+  color: var(--ink); font: inherit; font-size: 13px; font-weight: 550;
+  background: var(--wash); border: none; border-radius: 8px; padding: 7px 10px;
+}
+#minimize-lock {
+  appearance: none; width: 38px; height: 22px; border-radius: 20px;
+  background: color-mix(in srgb, var(--muted) 62%, transparent); padding: 3px;
+}
+#minimize-lock::before {
+  content: ""; display: block; height: 16px; width: 16px; border-radius: 50%;
+  background: white; box-shadow: 0 1px 2px #0002;
+}
+#minimize-lock:checked { background: var(--control); }
+#minimize-lock:checked::before { translate: 16px 0; background: var(--on-control); }
+.lock-note { min-height: 32px; margin-right: -10px; }
+.lock-note p { margin: 0; }
+#disable-pin { color: var(--muted); font-size: 12px; font-weight: 500; }
+#sessions :focus-visible { outline: 2px solid var(--control); outline-offset: 2px; }
+#profile-form { width: 368px; margin: 0 auto; text-align: center; }
+#form-portrait { width: 62px; margin: 0 auto 13px; }
+#people-heading { font-size: 22px; font-weight: 620; letter-spacing: -.55px; }
+#people-intro { font-size: 13px; margin: 5px 0 23px; }
+.profile-fields { display: flex; gap: 14px; margin-top: 14px; }
+.profile-fields label {
+  text-align: left; display: grid; gap: 7px; font-size: 13px; font-weight: 540;
+  flex: 1; min-width: 0;
+}
+.profile-fields input {
+  width: 100%; height: 40px; padding-inline: 12px; background: var(--surface); min-width: 0;
+  color: var(--ink); border: 1px solid var(--edge); border-radius: 10px; font: inherit; font-weight: 400;
+}
+.profile-fields input[type=password] { letter-spacing: 4px; }
+.profile-fields input::placeholder { letter-spacing: normal; color: var(--muted); opacity: .85; }
+.people-buttons { display: flex; gap: 10px; margin: 22px 0 12px; }
+.people-buttons button { height: 40px; border-radius: 10px; }
+#cancel-profile { color: var(--ink); padding-inline: 20px; }
+#save-profile { flex: 1; background: var(--ink); color: var(--surface); font-weight: 620; }
+#save-profile:hover { background: color-mix(in srgb, var(--ink) 89%, var(--surface)); }
+#pin-help { color: var(--muted); font-size: 12px; }
+#pin-help summary { cursor: pointer; width: fit-content; margin: auto; list-style: none; padding: 4px; }
+#pin-help summary::after {
+  content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 0 3px 8px;
+  border-right: 1.3px solid; border-bottom: 1.3px solid; rotate: 45deg;
+}
+#pin-help[open] summary::after { rotate: 225deg; margin-bottom: 0; }
+#pin-help p { text-align: left; margin: 7px 0; }
+#sessions #profile-error { color: light-dark(#a03228,#ffaba6); font-size: 13px; text-align: center; margin-top: 8px; }
+.motion #minimize-lock::before { transition: translate .16s var(--settle); }
+.motion #minimize-lock, .motion .people-action { transition: background-color .15s; }
+.motion :is(#profile-form, #session-panel) {
+  transition: translate .2s var(--settle), opacity .16s;
+  @starting-style { translate: 0 5px; opacity: 0; }
+}
+@media (max-height: 760px) {
+  #sessions { padding-top: 6px; }
+  #people-list { max-height: 162px; margin-bottom: 16px; }
+  .person-row { min-height: 56px; }
+  .lock-row { min-height: 48px; }
+  #form-portrait { width: 54px; margin-bottom: 10px; }
+  #people-intro { margin-bottom: 18px; }
+  .people-buttons { margin-top: 18px; }
+}
+
+/* The lock screen is a separate document with no account content behind it. */
+.locked {
+  --paper: light-dark(#f8f9f7, #151719);
+  --text: light-dark(#202726, #f2f4f2);
+  --secondary: light-dark(#68716e, #a3acae);
+  --landscape: light-dark(#477d71, #579482);
+  font: 14px "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; color-scheme: light dark;
+  margin: 0; min-height: 100vh; display: grid; place-items: center; user-select: none;
+  color: var(--text); background: var(--paper); -webkit-font-smoothing: antialiased;
+}
+.locked[data-color="1"] { --landscape: light-dark(#7b6ea6, #8a81c1); }
+.locked[data-color="2"] { --landscape: light-dark(#b67444, #b27959); }
+.locked[data-color="3"] { --landscape: light-dark(#4380ab, #598db5); }
+.locked * { box-sizing: border-box; }
+.locked header {
+  position: fixed; inset: 0 0 auto; height: 40px; display: flex; align-items: center;
+  gap: 9px; padding-left: 22px; font-size: 13px; font-weight: 670; -webkit-app-region: drag;
+}
+.locked.mac header { padding-left: 94px; }
+.horizon {
+  position: fixed; pointer-events: none; inset: auto 0 0; width: 100%; height: 29vh;
+  fill: var(--landscape);
+}
+.locked main { position: relative; text-align: center; }
+.locked button, .locked input { font: inherit; color: inherit; border: none; padding: 0; background: transparent; }
+.locked button { cursor: pointer; }
+.locked button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+#choices {
+  display: flex; flex-wrap: wrap; justify-content: center; max-width: 740px; max-height: 300px;
+  gap: 8px 14px; padding: 6px; overflow: auto; margin-bottom: 21px;
+}
+#choices button {
+  width: 116px; display: flex; flex-direction: column; align-items: center; padding: 8px 0;
+  gap: 16px; font-weight: 560; font-size: 16px; letter-spacing: -.3px;
+  color: var(--secondary); border-radius: 14px;
+}
+#choices button span:last-child { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#choices .person-avatar { width: 76px; opacity: .72; scale: .92; }
+#choices button:hover .person-avatar { opacity: 1; scale: .97; }
+#choices button[aria-pressed=true] { color: var(--text); }
+#choices [aria-pressed=true] .person-avatar {
+  opacity: 1; scale: 1; outline: 2px solid var(--text); outline-offset: 4px;
+}
+#choices button:only-child { width: 360px; font-size: 20px; }
+#choices button:only-child .person-avatar { width: 86px; outline: none; }
+.locked form { position: relative; width: 252px; margin: auto; }
+.pin-entry {
+  display: grid; position: relative; justify-items: center; gap: 12px;
+  margin: auto; cursor: text; width: 174px;
+}
+.pin-caption {
+  display: flex; align-items: center; gap: 6px; font-size: 13px;
+  color: var(--secondary); font-weight: 480;
+}
+.pin-caption svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+#unlock-pin {
+  position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0;
+  cursor: text; font-size: 16px;
+}
+#pin-dots {
+  display: flex; gap: 18px; justify-content: center; padding: 7px 15px 10px;
+  color: var(--secondary); pointer-events: none;
+}
+#pin-dots i { width: 13px; height: 13px; border: 1.5px solid currentColor; border-radius: 50%; }
+#unlock-pin:focus + #pin-dots { color: var(--text); }
+#pin-dots .filled { background: var(--text); border-color: var(--text); }
+#unlock-pin:disabled { cursor: wait; }
+#unlock-error {
+  position: absolute; top: 100%; width: 100%; margin: 12px 0; font-size: 13px;
+  color: light-dark(#ab3832, #ffb4a8);
+}
+/* The previous preview also accepted longer PINs. Only those profiles get this option. */
+#legacy-pin { font-size: 12px; color: var(--secondary); margin-top: 12px; }
+#legacy-pin:hover { text-decoration: underline; }
+#unlock-pin[maxlength="8"] {
+  height: 38px; position: static; opacity: 1; background: var(--paper); color: var(--text);
+  border-radius: 10px; text-align: center; border: 1px solid var(--secondary); letter-spacing: 5px;
+}
+#unlock-pin[maxlength="8"] + #pin-dots { display: none; }
+#unlock:not([hidden]) {
+  display: block; font-size: 13px; margin: 9px auto 0; padding: 9px 24px;
+  border-radius: 20px; color: var(--paper); background: var(--text);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .locked main { transition: translate .28s ease-out, opacity .2s; }
+  @starting-style { .locked main { opacity: 0; translate: 0 6px; } }
+  .horizon { transition: fill .45s; }
+  #choices .person-avatar { transition: scale .2s ease-out, opacity .18s; }
+  #pin-dots .filled { animation: fill-dot .16s ease-out; }
+  .locked form:has(#unlock-error:not(:empty)) #pin-dots { animation: retry .24s ease-out; }
+  @keyframes fill-dot { 50% { scale: 1.16; } }
+  @keyframes retry { 25%, 75% { translate: -4px; } 50% { translate: 4px; } }
+}

@@ -1,0 +1,67 @@
+#frame-scene { right: 520px; }
+/* Leave the scene clear of the longer toolbar as the labels collapse. */
+@media (max-width: 1250px) {
+  .session-note { display: none; }
+  #frame-scene { right: 338px; }
+}
+@media (max-width: 1150px) {
+  #frame-scene { right: 264px; }
+}
+/* The Mac's system font makes the toolbar a little wider. */
+.mac #frame-scene { margin-right: 24px; }
+
+/* Keep all fourteen tiles clear of the controls at the minimum width. */
+.app-header:has(:nth-child(14 of .account-tab:not([hidden]))) {
+  @media (max-width: 1100px) {
+    .tab-divider { margin-inline: 4px; }
+  }
+  @media (max-width: 1360px) {
+    .session-note { display: none; }
+    #frame-scene { right: 342px; }
+  }
+  @media (max-width: 1170px) {
+    .help-button { width: 34px; padding: 0; border: none; background: transparent; }
+    .help-button span { position: absolute; clip-path: inset(50%); }
+    #frame-scene { right: 264px; }
+  }
+  #frame-scene { left: min(810px, 72vw); }
+}
+
+#focus-mode {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  min-width: 105px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--ink) 17%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--surface) 72%, var(--frame));
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+#focus-mode svg { width: 17px; height: 17px; stroke-width: 1.9; }
+#focus-mode:hover, #focus-apps:hover { border-color: var(--control); }
+#focus-mode[aria-pressed=true], #focus-exit {
+  color: var(--on-control);
+  background: var(--control);
+  border-color: transparent;
+}
+#focus-mode[aria-pressed=true] circle { fill: currentColor; }
+#focus-mode[aria-pressed=true]:hover, #focus-exit:hover {
+  background: color-mix(in srgb, var(--control) 87%, var(--ink));
+}
+#focus-status { color: var(--ink); font-weight: 600; }
+#focus-empty > p { position: relative; color: var(--muted); font-size: 14px; }
+#focus-empty > div { position: relative; display: flex; gap: 10px; margin-top: 24px; }
+#focus-apps {
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding: 0 18px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}

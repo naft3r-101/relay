@@ -1,0 +1,67 @@
+<p align="center">
+  <img src="docs/images/relay.svg" width="100%" alt="Relay — Chats, mail, shopping and video in one window.">
+</p>
+
+<p align="center">
+  <a href="#quick-start"><strong>Quick start</strong></a> &nbsp; · &nbsp;
+  <a href="docs/guide.md">User guide</a> &nbsp; · &nbsp;
+  <a href="docs/build.md">Build &amp; test</a> &nbsp; · &nbsp;
+  <a href="docs/privacy.md">Data &amp; privacy</a>
+</p>
+
+**Relay** is a desktop app for Windows and macOS. Give personal and business WhatsApp their own tabs, switch to your inbox for work, and bring back your favorite streams when the day is done.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/apps-dark.png">
+  <img src="docs/images/apps-light.png" width="100%" alt="Relay’s Apps settings with 14 tabs grouped under Communication, Work, Mail, Shopping and Entertainment.">
+</picture>
+
+## Make it yours
+
+- **Workspaces** remember your tabs, their order, the last app you used and which alerts you want. Switch between Default, Work, Personal and Entertainment without signing in again.
+- **Focus** hides entertainment tabs and quiets chat alerts. Work and mail keep their usual notification settings.
+- **Themes** follow your system or a daily schedule. Pick from six illustrated scenes, from Sunrise to City Lights, and turn off motion whenever you like.
+
+## Share a computer
+
+Each person gets a profile with separate logins, settings and a four-digit PIN. In **Settings → Sessions**, set up the first profile to keep your current Relay accounts. Unlock it, then choose **Add person**.
+
+<p align="center">
+  <a href="docs/images/profiles.png"><img src="docs/images/profiles.png" width="49%" alt="Alex and Jamie on the lock screen with four PIN dots."></a>
+  <a href="docs/images/sessions.png"><img src="docs/images/sessions.png" width="49%" alt="Dark mode Sessions settings with separate profiles and automatic locking."></a>
+</p>
+
+Press **Ctrl+Shift+L** on Windows or **⌘⇧L** on Mac to lock immediately. Relay checks the PIN on the fourth digit. It also locks after five minutes of computer inactivity by default.
+
+Locking closes app pages, so save drafts first. The PIN controls access inside Relay. [See what stays on your computer](docs/privacy.md).
+
+## Quick start
+
+With Node.js 22.12 or later and npm installed, run these commands from the repository root to try Relay with offline sample pages and a fresh profile.
+
+```sh
+npm ci
+npm run preview:people
+```
+
+To try the two sample profiles shown above, run `npm run preview:people -- --sample-people`. Choose **Alex** with `1234` or **Jamie** with `5678`. These profiles exist only in the preview.
+
+| To use Relay | Run | Result |
+| --- | --- | --- |
+| From source | `npm start` | Live sites in a separate development profile |
+| Windows x64 | `npm run dist` | Setup installer in `dist/` |
+| macOS on Apple silicon | `npm run dist:mac` | Disk image in `dist/` |
+
+Build on the target operating system. Chrome is required for Gmail and YouTube. [Installation, sign-in and shortcuts](docs/guide.md) · [Build requirements and checks](docs/build.md)
+
+## Supported apps
+
+| Group | Apps |
+| --- | --- |
+| Communication | Personal WhatsApp, Messenger, Instagram, Telegram, Discord |
+| Work | Business WhatsApp, LinkedIn |
+| Mail | Gmail, Yahoo Mail, Outlook |
+| Shopping | Amazon Shopping (US) |
+| Entertainment | YouTube, Twitch, Kick |
+
+Relay is an independent Electron app. The services run their own websites and handle sign-in. See [data and privacy](docs/privacy.md) for local storage, permissions and the Claude integration.

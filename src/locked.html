@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Relay · Locked</title>
+  <link rel="stylesheet" href="sessions.css">
+</head>
+<body class="locked">
+  <header><img alt="" width="21" height="21" src="../assets/icon.svg">Relay</header>
+  <svg class="horizon" viewBox="0 0 1200 240" preserveAspectRatio="none" aria-hidden="true">
+    <path opacity=".065" d="M0 32C174 58 236 146 442 142S747 68 907 94S1076 139 1200 133V240H0Z"/>
+    <path opacity=".09" d="M0 104C148 96 228 148 419 170S727 182 870 149S1060 83 1200 65V240H0Z"/>
+    <path opacity=".09" d="M0 144C189 123 241 174 492 201S843 194 1012 163S1119 126 1200 125V240H0Z"/>
+  </svg>
+  <main aria-label="Relay is locked">
+    <div id="choices" role="group" aria-label="Choose a profile"></div>
+    <form autocomplete="off">
+      <label class="pin-entry">
+        <span class="pin-caption">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+          Enter PIN
+        </span>
+        <input id="unlock-pin" type="password" inputmode="numeric" autocomplete="off" aria-label="Four-digit PIN" aria-describedby="unlock-error" maxlength="4" required>
+        <span id="pin-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      </label>
+      <button id="unlock" type="submit" hidden>Unlock</button>
+      <button id="legacy-pin" type="button" hidden>Use a longer PIN</button>
+      <p id="unlock-error" role="alert"></p>
+    </form>
+  </main>
+  <script src="locked.js"></script>
+</body>
+</html>

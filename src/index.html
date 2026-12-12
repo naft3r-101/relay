@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <title>Relay</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="themes.css" />
+    <link rel="stylesheet" href="workspaces.css" />
+    <link rel="stylesheet" href="focus.css" />
+    <link rel="stylesheet" href="sessions.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <div id="frame-scene" class="scene" aria-hidden="true" hidden></div>
+      <div class="titlebar">
+        <div class="wordmark"><img class="brand-icon" src="../assets/icon.svg" alt="" /><strong>Relay</strong><span class="wordmark-divider"></span><span id="active-title"></span></div>
+        <nav id="workspaces" aria-label="Workspaces">
+          <button data-workspace="default" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 9-5 9 5-9 5-9-5Zm0 5 9 5 9-5M3 17l9 5 9-5"/></svg>Default</button>
+          <button data-workspace="work" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="15" rx="3"/><path d="M8 6V3h8v3M2 11q10 5 20 0m-10 2v3"/></svg>Work</button>
+          <button data-workspace="personal" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 7 0 0 1 16 0Z"/></svg>Personal</button>
+          <button data-workspace="entertainment" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M10 8v8l6-4-6-4Z"/></svg>Entertainment</button>
+        </nav>
+      </div>
+      <div class="toolbar">
+        <div class="tabs" role="tablist" aria-label="Accounts">
+          <svg id="tab-frame" viewBox="0 0 40 40" aria-hidden="true">
+            <!-- Two equal paths start at the bottom and meet at the top. -->
+            <path pathLength="200" d="M20 39H12A11 11 0 0 1 1 28V12A11 11 0 0 1 12 1H20 M20 39H28A11 11 0 0 0 39 28V12A11 11 0 0 0 28 1H20"/>
+          </svg>
+          <button class="account-tab personal" id="tab-personal" role="tab" aria-selected="true" aria-controls="account-panel" data-account="personal" tabindex="0"><span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 28 28"><rect width="28" height="28" rx="7" fill="#25d366"/><svg x="5.54" y="5.5" width="16.92" height="17" viewBox="0.06 0 23.89 24"><path fill="#fff" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg></svg></span><span class="unread" id="unread-personal" hidden></span></button>
+          <button class="account-tab business" id="tab-business" role="tab" aria-selected="false" aria-controls="account-panel" data-account="business" tabindex="-1"><span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 28 28"><defs><mask id="tile-business-ring"><rect width="24" height="24" fill="#fff"/><circle cx="12.05" cy="11.9" r="9.85" fill="#000"/></mask></defs><rect width="28" height="28" rx="7" fill="#25d366"/><svg x="5.54" y="5.5" width="16.92" height="17" viewBox="0.06 0 23.89 24"><g mask="url(#tile-business-ring)"><path fill="#fff" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></g><path fill="#fff" d="M8.3 6.7h4.3c2.2 0 3.5 1 3.5 2.75 0 1.1-.6 1.85-1.6 2.2 1.3.3 2.05 1.2 2.05 2.55 0 1.95-1.45 3.1-3.8 3.1H8.3Zm2.2 1.85v2.65h1.8c1.05 0 1.65-.5 1.65-1.32 0-.83-.6-1.33-1.65-1.33Zm0 4.4v3.05h2.05c1.15 0 1.8-.55 1.8-1.53 0-.97-.65-1.52-1.8-1.52Z"/></svg></svg></span><span class="unread" id="unread-business" hidden></span></button>
+          <button class="account-tab messenger" id="tab-messenger" role="tab" aria-selected="false" aria-controls="account-panel" data-account="messenger" tabindex="-1"><span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 28 28"><defs><radialGradient id="tile-messenger" cx=".19" cy=".99" r="1.09"><stop offset="0" stop-color="#09f"/><stop offset=".61" stop-color="#a033ff"/><stop offset=".93" stop-color="#ff5280"/><stop offset="1" stop-color="#ff7061"/></radialGradient></defs><rect width="28" height="28" rx="7" fill="url(#tile-messenger)"/><svg x="6.15" y="6.45" width="15.7" height="15.7" viewBox="0 0 24 24"><path fill="#fff" d="M12 0C5.24 0 0 4.952 0 11.64c0 3.499 1.434 6.521 3.769 8.61a.96.96 0 0 1 .323.683l.065 2.135a.96.96 0 0 0 1.347.85l2.381-1.053a.96.96 0 0 1 .641-.046A13 13 0 0 0 12 23.28c6.76 0 12-4.952 12-11.64S18.76 0 12 0m6.806 7.44c.522-.03.971.567.63 1.094l-4.178 6.457a.707.707 0 0 1-.977.208l-3.87-2.504a.44.44 0 0 0-.49.007l-4.363 3.01c-.637.438-1.415-.317-.995-.966l4.179-6.457a.706.706 0 0 1 .977-.21l3.87 2.505c.15.097.344.094.491-.007l4.362-3.008a.7.7 0 0 1 .364-.13"/></svg></svg></span><span class="unread" id="unread-messenger" hidden></span></button>
+          <button class="account-tab instagram" id="tab-instagram" role="tab" aria-selected="false" aria-controls="account-panel" data-account="instagram" tabindex="-1"><span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 28 28"><defs><radialGradient id="tile-instagram" cx=".3" cy="1.07" r="1.3"><stop offset="0" stop-color="#fdf497"/><stop offset=".05" stop-color="#fdf497"/><stop offset=".45" stop-color="#fd5949"/><stop offset=".6" stop-color="#d6249f"/><stop offset=".9" stop-color="#285aeb"/></radialGradient></defs><rect width="28" height="28" rx="7" fill="url(#tile-instagram)"/><svg x="6" y="6" width="16" height="16" viewBox="0 0 24 24"><path fill="#fff" d="M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077"/></svg></svg></span><span class="unread" id="unread-instagram" hidden></span></button>
+          <button class="account-tab linkedin" id="tab-linkedin" role="tab" aria-selected="false" aria-controls="account-panel" data-account="linkedin" tabindex="-1"><span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 28 28"><rect width="28" height="28" rx="7" fill="#0a66c2"/><svg x="7.2" y="6.7" width="14" height="14" viewBox="0 0.01 448 447.99"><path fill="#fff" d="M100.28 448H7.4V148.9h92.88zM53.79 108.1C24.09 108.1 0 83.5 0 53.8a53.79 53.79 0 0 1 107.58 0c0 29.7-24.1 54.3-53.79 54.3zM447.9 448h-92.68V302.4c0-34.7-.7-79.2-48.29-79.2-48.29 0-55.69 37.7-55.69 76.7V448h-92.78V148.9h89.08v40.8h1.3c12.4-23.5 42.69-48.3 87.88-48.3 94 0 111.28 61.9 111.28 142.3V448z"/></svg></svg></span><span class="unread" id="unread-linkedin" hidden></span></button>
+          <button class="account-tab telegram" id="tab-telegram" role="tab" aria-selected="false" aria-controls="account-panel" data-account="telegram" tabindex="-1"><span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 28 28"><defs><linearGradient id="tile-telegram" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2aabee"/><stop offset="1" stop-color="#229ed9"/></linearGradient></defs><rect width="28" height="28" rx="7" fill="url(#tile-telegram)"/><svg x="5" y="7.26" width="16.8" height="14.09" viewBox="0.02 64.4 447.96 375.68"><path fill="#fff" d="M446.7 98.6l-67.6 318.8c-5.1 22.5-18.4 28.1-37.3 17.5l-103-75.9-49.7 47.8c-5.5 5.5-10.1 10.1-20.7 10.1l7.4-104.9 190.9-172.5c8.3-7.4-1.8-11.5-12.9-4.1L117.8 284 16.2 252.2c-22.1-6.9-22.5-22.1 4.6-32.7L418.2 66.4c18.4-6.9 34.5 4.1 28.5 32.2z"/></svg></svg></span><span class="unread" id="unread-telegram" hidden></span></button>
+          <button class="account-tab discord" id="tab-discord" role="tab" aria-selected="false" aria-controls="account-panel" data-account="discord" tabindex="-1"><span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 28 28"><rect width="28" height="28" rx="7" fill="#5865f2"/><svg x="5.9" y="7.83" width="16.2" height="12.35" viewBox="0 2.85 24 18.29"><path fill="#fff" d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg></svg></span><span class="unread" id="unread-discord" hidden></span></button>
+          <button class="account-tab youtube" id="tab-youtube" role="tab" aria-selected="false" aria-controls="account-panel" data-account="youtube" tabindex="-1"><span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 28 28"><rect width="28" height="28" rx="7" fill="#ff0033"/><svg x="5" y="5" width="18" height="18" viewBox="0 0 24 24"><path fill="#fff" d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg></svg></span><span class="unread" id="unread-youtube" hidden></span></button>
+          <button class="account-tab twitch" id="tab-twitch" role="tab" aria-selected="false" aria-controls="account-panel" data-account="twitch" tabindex="-1"><span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 28 28"><rect width="28" height="28" rx="7" fill="#9146ff"/><svg x="6" y="6.4" width="16" height="16" viewBox="0 0 24 24"><path fill="#fff" d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></svg></svg></span><span class="unread" id="unread-twitch" hidden></span></button>
+          <button class="account-tab kick" id="tab-kick" role="tab" aria-selected="false" aria-controls="account-panel" data-account="kick" tabindex="-1"><span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 28 28"><rect width="28" height="28" rx="7" fill="#53fc19"/><svg x="7" y="7" width="14" height="14" viewBox="0 0 24 24"><path fill="#0b0e0f" d="M1.333 0h8v5.333H12V2.667h2.667V0h8v8H20v2.667h-2.667v2.666H20V16h2.667v8h-8v-2.667H12v-2.666H9.333V24h-8Z"/></svg></svg></span><span class="unread" id="unread-kick" hidden></span></button>
+          <button class="account-tab gmail" id="tab-gmail" role="tab" aria-selected="false" aria-controls="account-panel" data-account="gmail" tabindex="-1"><span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 28 28"><rect width="28" height="28" rx="7" fill="#ea4335"/><svg x="5.5" y="5.5" width="17" height="17" viewBox="0 0 24 24"><path fill="#fff" d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"/></svg></svg></span><span class="unread" id="unread-gmail" hidden></span></button>
+          <button class="account-tab yahoo" id="tab-yahoo" role="tab" aria-selected="false" aria-controls="account-panel" data-account="yahoo" tabindex="-1"><span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 28 28"><rect width="28" height="28" rx="7" fill="#5f01d1"/><svg x="5.5" y="5.5" width="17" height="17" viewBox="0 0 24 24"><path fill="#fff" d="M18.86 1.56L14.27 11.87H19.4L24 1.56H18.86M0 6.71L5.15 18.27L3.3 22.44H7.83L14.69 6.71H10.19L7.39 13.44L4.62 6.71H0M15.62 12.87C13.95 12.87 12.71 14.12 12.71 15.58C12.71 17 13.91 18.19 15.5 18.19C17.18 18.19 18.43 16.96 18.43 15.5C18.43 14.03 17.23 12.87 15.62 12.87Z"/></svg></svg></span><span class="unread" id="unread-yahoo" hidden></span></button>
+          <button class="account-tab outlook" id="tab-outlook" role="tab" aria-selected="false" aria-controls="account-panel" data-account="outlook" tabindex="-1"><span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 28 28"><rect width="28" height="28" rx="7" fill="#0078d4"/><svg x="5.5" y="5.5" width="17" height="17" viewBox="0 0 24 24"><path fill="#fff" d="M7.88 12.04q0 .45-.11.87-.1.41-.33.74-.22.33-.58.52-.37.2-.87.2t-.85-.2q-.35-.21-.57-.55-.22-.33-.33-.75-.1-.42-.1-.86t.1-.87q.1-.43.34-.76.22-.34.59-.54.36-.2.87-.2t.86.2q.35.21.57.55.22.34.31.77.1.43.1.88zM24 12v9.38q0 .46-.33.8-.33.32-.8.32H7.13q-.46 0-.8-.33-.32-.33-.32-.8V18H1q-.41 0-.7-.3-.3-.29-.3-.7V7q0-.41.3-.7Q.58 6 1 6h6.5V2.55q0-.44.3-.75.3-.3.75-.3h12.9q.44 0 .75.3.3.3.3.75V10.85l1.24.72h.01q.1.07.18.18.07.12.07.25zm-6-8.25v3h3v-3zm0 4.5v3h3v-3zm0 4.5v1.83l3.05-1.83zm-5.25-9v3h3.75v-3zm0 4.5v3h3.75v-3zm0 4.5v2.03l2.41 1.5 1.34-.8v-2.73zM9 3.75V6h2l.13.01.12.04v-2.3zM5.98 15.98q.9 0 1.6-.3.7-.32 1.19-.86.48-.55.73-1.28.25-.74.25-1.61 0-.83-.25-1.55-.24-.71-.71-1.24t-1.15-.83q-.68-.3-1.55-.3-.92 0-1.64.3-.71.3-1.2.85-.5.54-.75 1.3-.25.74-.25 1.63 0 .85.26 1.56.26.72.74 1.23.48.52 1.17.81.69.3 1.56.3zM7.5 21h12.39L12 16.08V17q0 .41-.3.7-.29.3-.7.3H7.5zm15-.13v-7.24l-5.9 3.54Z"/></svg></svg></span><span class="unread" id="unread-outlook" hidden></span></button>
+          <button class="account-tab amazon" id="tab-amazon" role="tab" aria-selected="false" aria-controls="account-panel" data-account="amazon" tabindex="-1"><span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 32 32">
+            <defs><linearGradient id="tile-parcel" x2="0" y2="1"><stop stop-color="#f6d8ad"/><stop offset="1" stop-color="#dba567"/></linearGradient></defs>
+            <rect width="32" height="32" rx="8" fill="url(#tile-parcel)"/>
+            <path fill="#926633" d="M0 7.5h32v1.25H0z"/>
+            <path fill="#1793df" d="M10.5 0h11v15l-5.5-2.6-5.5 2.6z"/>
+            <path fill="#17263a" d="M4.6 19.3c6.3 3.85 13.8 5 20.3 1.25.8-.45 1.35.28.71.88-5.25 5.13-15.5 5.27-21.7-1.53-.44-.49.02-1.01.69-.6zm17.5.27c1.34-1.34 5.23-1.67 5.98-.84.58.84-.28 4.45-1.96 5.7-.45.34-.72.11-.57-.32.43-1.31 1.13-3.38.72-3.85-.4-.5-2.63-.25-3.95-.11-.49.06-.58-.28-.22-.58z"/>
+          </svg></span><span class="unread" id="unread-amazon" hidden></span></button>
+        </div>
+        <button class="settings-button" id="edit" aria-label="Settings" aria-controls="settings" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.6 4 .6-2h3.6l.6 2 2 .9 1.9-1 2.6 2.6-1 1.9.9 2 2 .6v3.2l-2 .6-.9 2 1 1.9-2.6 2.6-1.9-1-2 .9-.6 2h-3.6l-.6-2-2-.9-1.9 1-2.6-2.6 1-1.9-.9-2-2-.6V11l2-.6.9-2-1-1.9 2.6-2.6 1.9 1Z"/><circle cx="12" cy="12.6" r="3.5"/></svg></button>
+        <div class="toolbar-actions">
+          <span class="session-note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>Separate accounts. Saved logins.</span>
+          <button id="focus-mode" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H6a3 3 0 0 0-3 3v2m13-5h2a3 3 0 0 1 3 3v2M3 16v2a3 3 0 0 0 3 3h2m8 0h2a3 3 0 0 0 3-3v-2"/><circle cx="12" cy="12" r="3.5"/></svg>
+            <span>Focus</span>
+          </button>
+          <span class="action-divider"></span>
+          <button class="icon-button" id="reload" aria-label="Reload this tab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6.1 6.1A8 8 0 0 1 20 12M4 12a8 8 0 0 0 13.9 5.9"/></svg></button>
+          <button class="help-button" id="help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.8 2.1c-1 .6-1.3 1-1.3 2.4M12 17h.01"/></svg><span>Linking help</span></button>
+          <button class="icon-button" id="menu" aria-label="More options"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg></button>
+        </div>
+      </div>
+    </header>
+    <main id="account-panel" role="tabpanel" aria-labelledby="tab-personal">
+      <div class="placeholder" id="focus-empty" hidden>
+        <span class="eyebrow">FOCUS MODE</span>
+        <h1 id="focus-title">Entertainment is hidden</h1>
+        <p>Choose another app in Settings, or exit Focus to see your tabs again.</p>
+        <div>
+          <button id="focus-apps">Choose apps</button>
+          <button class="done-button" id="focus-exit">Exit Focus</button>
+        </div>
+      </div>
+      <div class="placeholder" id="placeholder" aria-live="polite">
+        <picture class="welcome-illustration" aria-hidden="true">
+          <source id="intro" media="(prefers-reduced-motion: no-preference)" srcset="../assets/relay-intro.webp" />
+          <img src="../assets/relay-glass.webp" alt="" />
+        </picture>
+        <span class="eyebrow" id="placeholder-eyebrow" hidden></span>
+        <h1 id="placeholder-title">Relay</h1>
+        <div class="opening">
+          <span id="placeholder-description">Opening Personal WhatsApp</span>
+          <span class="loading-indicator" id="loading-indicator" aria-hidden="true"><span></span><span></span><span></span></span>
+        </div>
+        <button class="retry-button" id="retry" hidden>Try again<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M14 7l5 5-5 5"/></svg></button>
+        <div class="link-tip"><span class="tip-number">01</span><div><strong id="tip-title">Your phone makes the introduction.</strong><p id="tip-text">Open Linked devices on your phone, then scan the QR code here.</p></div></div>
+      </div>
+      <section class="settings" id="settings" aria-labelledby="settings-title" hidden>
+        <div class="settings-inner">
+          <div class="settings-head">
+            <h1 id="settings-title">Settings</h1>
+            <nav aria-label="Settings">
+              <button id="apps-page" aria-controls="editor" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>Apps</button>
+              <button id="themes-page" aria-controls="themes" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20c5 0-2-6 4-6h2c6 0 5-14-6-14Z"/><circle cx="7" cy="12" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="16" cy="8.5" r="1"/></svg>Themes</button>
+              <button id="notifications-page" aria-controls="notifications" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8ZM10 21h4"/></svg>Notifications</button>
+              <button id="sessions-page" aria-controls="sessions" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>Sessions</button>
+            </nav>
+            <button class="done-button" id="done">Done</button>
+          </div>
+          <section id="sessions" aria-label="Sessions" hidden>
+            <div id="session-panel">
+              <div class="people-heading">
+                <h2>Profiles</h2>
+                <button id="add-person" class="people-action"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add person</button>
+              </div>
+              <div id="people-list"></div>
+              <div class="people-heading">
+                <h2>Locking</h2>
+                <button class="people-action" id="lock-now"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>Lock now</button>
+              </div>
+              <label class="lock-row">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                Lock after inactivity
+                <select id="idle-seconds" title="Computer inactivity">
+                  <option value="30">30 seconds</option><option value="60">1 minute</option>
+                  <option value="120">2 minutes</option><option value="300">5 minutes</option>
+                  <option value="600">10 minutes</option><option value="900">15 minutes</option>
+                  <option value="1800">30 minutes</option><option value="0">Never</option>
+                </select>
+              </label>
+              <label class="lock-row">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 15h6"/></svg>
+                Lock when minimized or sent to tray
+                <input type="checkbox" role="switch" id="minimize-lock">
+              </label>
+              <div class="lock-note">
+                <p>Relay always locks on startup, sleep and screen lock.</p>
+                <button id="disable-pin" class="people-action">Turn off PIN</button>
+              </div>
+            </div>
+            <form id="profile-form" aria-labelledby="people-heading" autocomplete="off" hidden>
+              <span id="form-portrait" class="person-avatar" aria-hidden="true"></span>
+              <h2 id="people-heading"></h2>
+              <p id="people-intro"></p>
+              <div class="profile-fields">
+                <label id="person-name-label">Name<input id="person-name" maxlength="28" placeholder="Profile name" autocomplete="off"></label>
+                <label id="current-pin-label">Your current PIN<input id="current-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Current PIN"></label>
+              </div>
+              <div class="profile-fields" id="new-pin-fields">
+                <label>New PIN<input id="new-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="4 digits"></label>
+                <label>Confirm PIN<input id="confirm-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="Repeat PIN"></label>
+              </div>
+              <div class="people-buttons">
+                <button type="button" class="people-action" id="cancel-profile">Cancel</button>
+                <button type="submit" class="people-action primary" id="save-profile">Set PIN &amp; lock</button>
+              </div>
+              <details id="pin-help">
+                <summary>How it works</summary>
+                <p id="pin-detail"></p>
+                <p>A PIN locks Relay. It doesn’t encrypt your local files. Relay can’t recover a forgotten PIN.</p>
+              </details>
+            </form>
+            <p id="profile-error" role="alert" hidden></p>
+          </section>
+          <section class="editor" id="editor" aria-labelledby="editor-title" hidden>
+            <div class="editor-head">
+              <div>
+                <h2 id="editor-title">Apps on the bar</h2>
+                <p id="apps-hint">Turn off an app to stop it and its notifications. You’ll stay signed in.</p>
+                <p id="focus-hint" hidden>Focus hides Entertainment and silences personal alerts. Work and Mail alerts follow your settings.</p>
+              </div>
+              <button id="group-apps" role="switch" aria-checked="false">Group by category<span class="switch" aria-hidden="true"></span></button>
+            </div>
+            <div class="app-list" id="app-list"></div>
+            <div class="editor-foot" id="order-hint"></div>
+          </section>
+          <section id="notifications" aria-labelledby="notifications-title" hidden>
+            <div class="editor-head">
+              <div>
+                <h2 id="notifications-title">Desktop notifications</h2>
+                <p id="notification-help">Only apps in this workspace can notify you. Unread badges stay on.</p>
+              </div>
+              <button id="allow-notifications" role="switch" aria-checked="true">Allow notifications<span class="switch" aria-hidden="true"></span></button>
+            </div>
+            <div class="app-list" id="notification-list"></div>
+          </section>
+          <section id="themes" aria-labelledby="themes-page" hidden>
+            <div class="frame-picker">
+              <h2>Classic</h2>
+              <div class="theme-grid classic">
+                <label><input type="radio" name="theme" value="system" /><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>System</label>
+                <label><input type="radio" name="theme" value="light" /><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>Light</label>
+                <label><input type="radio" name="theme" value="dark" /><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.4 14.5A9 9 0 0 1 9.5 3.6a9 9 0 1 0 10.9 10.9Z"/></svg>Dark</label>
+              </div>
+              <div class="scenes-head">
+                <h2>Scenes</h2>
+                <span id="motion-note" hidden>Reduced motion is on in system settings.</span>
+                <button id="theme-motion" role="switch" aria-checked="true">Play animations<span class="switch" aria-hidden="true"></span></button>
+              </div>
+              <div class="theme-grid" id="scenes">
+                <label><input type="radio" name="theme" value="aurora" /><span class="scene" aria-hidden="true"></span>Aurora</label>
+                <label><input type="radio" name="theme" value="sunrise" /><span class="scene" aria-hidden="true"></span>Sunrise</label>
+                <label><input type="radio" name="theme" value="tide" /><span class="scene" aria-hidden="true"></span>High Tide</label>
+                <label><input type="radio" name="theme" value="blossom" /><span class="scene" aria-hidden="true"></span>Blossom</label>
+                <label><input type="radio" name="theme" value="city" /><span class="scene" aria-hidden="true"></span>City Lights</label>
+                <label><input type="radio" name="theme" value="orbit" /><span class="scene" aria-hidden="true"></span>Orbit</label>
+              </div>
+              <p id="manual-note" hidden>This workspace’s theme applies when the daily schedule is off.</p>
+            </div>
+            <div class="theme-options">
+              <button id="theme-schedule" role="switch" aria-checked="false" aria-controls="schedule-slots">
+                Daily schedule<span class="switch" aria-hidden="true"></span>
+              </button>
+              <p id="schedule-note" aria-live="polite"></p>
+              <div id="schedule-slots"></div>
+              <p id="schedule-error" role="alert" hidden>Use three different start times to save changes.</p>
+              <div class="site-mode">
+                <h2>Chats and sites</h2>
+                <relay-picker id="site-mode" label="Chats and sites" describedby="site-note"></relay-picker>
+                <p id="site-note">Applies across workspaces. Sites with their own theme keep it.</p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+    <footer class="statusbar">
+      <span class="status-left">
+        <nav id="shopping-nav" aria-label="Shopping history" hidden>
+          <button id="shopping-back" title="Back (Alt+Left)" aria-label="Back" aria-keyshortcuts="Alt+ArrowLeft"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+          <button id="shopping-forward" title="Forward (Alt+Right)" aria-label="Forward" aria-keyshortcuts="Alt+ArrowRight"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+        </nav>
+        <span class="status-dot" id="status-dot"></span>
+        <span id="status-text" role="status">Opening Personal WhatsApp…</span>
+      </span>
+      <span class="status-right">
+        <span id="focus-status" hidden>Focus on · Personal alerts silenced</span>
+        <span id="switch-hint">Switch accounts <kbd>Ctrl</kbd> + <kbd>Tab</kbd></span>
+        <button id="quick-lock" aria-label="Lock Relay" title="Lock Relay" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg><span></span></button>
+        <span id="app-version"></span>
+      </span>
+    </footer>
+    <script src="scenes.js"></script>
+    <script src="picker.js"></script>
+    <script src="sessions.js"></script>
+    <script src="renderer.js"></script>
+  </body>
+</html>

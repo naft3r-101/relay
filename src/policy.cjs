@@ -1,0 +1,77 @@
+'use strict';
+
+// `hosts` limits navigation and permissions. An entry starting with "." also
+// allows that domain's subdomains (Meta logins move between www, web and m).
+const ACCOUNTS = Object.freeze([
+  Object.freeze({ id: 'personal', label: 'Personal', title: 'Personal WhatsApp', kind: 'whatsapp', brand: '#25d366', url: 'https://web.whatsapp.com/', partition: 'persist:whatsapp-personal', hosts: Object.freeze(['web.whatsapp.com']) }),
+  Object.freeze({ id: 'business', label: 'Business', title: 'Business WhatsApp', kind: 'whatsapp', brand: '#25d366', url: 'https://web.whatsapp.com/', partition: 'persist:whatsapp-business', hosts: Object.freeze(['web.whatsapp.com']) }),
+  // messenger.com closed in April 2026; Messenger on the web now lives at facebook.com/messages.
+  Object.freeze({ id: 'messenger', label: 'Messenger', title: 'Messenger', kind: 'meta', brand: '#a033ff', countAlerts: true, url: 'https://www.facebook.com/messages/', partition: 'persist:messenger', hosts: Object.freeze(['.facebook.com', '.messenger.com']) }),
+  Object.freeze({ id: 'instagram', label: 'Instagram', title: 'Instagram', kind: 'meta', brand: '#ff0069', countAlerts: true, url: 'https://www.instagram.com/direct/inbox/', partition: 'persist:instagram', hosts: Object.freeze(['.instagram.com', '.facebook.com']) }),
+  Object.freeze({ id: 'linkedin', label: 'LinkedIn', title: 'LinkedIn', kind: 'linkedin', brand: '#0a66c2', countAlerts: true, url: 'https://www.linkedin.com/messaging/', partition: 'persist:linkedin', hosts: Object.freeze(['.linkedin.com']) }),
+  // Telegram Web A's page title is the open chat's name, so its unread count comes from
+  // navigator.setAppBadge instead (badgeUnread; see service-preload.cjs).
+  Object.freeze({ id: 'telegram', label: 'Telegram', title: 'Telegram', kind: 'telegram', brand: '#2aabee', countAlerts: true, badgeUnread: true, url: 'https://web.telegram.org/a/', partition: 'persist:telegram', hosts: Object.freeze(['web.telegram.org']) }),
+  Object.freeze({ id: 'discord', label: 'Discord', title: 'Discord', kind: 'discord', brand: '#5865f2', countAlerts: true, url: 'https://discord.com/channels/@me', partition: 'persist:discord', hosts: Object.freeze(['discord.com']) }),
+  // external: opens in its own Chrome window, where the user is signed in (chrome-window.cjs).
+  // docked: a Chrome window shown inside this one (chrome-dock.cjs); only Windows can do that.
+  // Google refuses to sign anyone in inside an app ("This browser or app may not be secure").
+  Object.freeze({ id: 'youtube', label: 'YouTube', title: 'YouTube', kind: 'youtube', brand: '#ff0033', docked: process.platform === 'win32', external: process.platform !== 'win32', url: 'https://www.youtube.com/', partition: 'persist:youtube', hosts: Object.freeze(['.youtube.com']) }),
+  // media: for watching, not chatting. These tabs load the first time they are opened (Twitch's and
+  // Kick's front pages start playing a stream by themselves), a number in their title isn't unread
+  // messages, and Claude can't send there.
+  Object.freeze({ id: 'twitch', label: 'Twitch', title: 'Twitch', kind: 'stream', brand: '#9146ff', media: true, lazy: true, url: 'https://www.twitch.tv/', partition: 'persist:twitch', hosts: Object.freeze(['.twitch.tv']) }),
+  Object.freeze({ id: 'kick', label: 'Kick', title: 'Kick', kind: 'stream', brand: '#53fc19', media: true, lazy: true, url: 'https://kick.com/', partition: 'persist:kick', hosts: Object.freeze(['.kick.com']) }),
+  // Google's refusal covers Gmail too, so it opens in Chrome like YouTube.
+  Object.freeze({ id: 'gmail', label: 'Gmail', title: 'Gmail', kind: 'gmail', brand: '#ea4335', docked: process.platform === 'win32', external: process.platform !== 'win32', url: 'https://mail.google.com/mail/', partition: 'persist:gmail', hosts: Object.freeze(['mail.google.com']) }),
+  // mail: Claude can read these but not send.
+  Object.freeze({ id: 'yahoo', label: 'Yahoo', title: 'Yahoo Mail', kind: 'yahoo', brand: '#5f01d1', mail: true, countAlerts: true, url: 'https://mail.yahoo.com/', partition: 'persist:yahoo', hosts: Object.freeze(['.mail.yahoo.com', 'login.yahoo.com', 'guce.yahoo.com', 'consent.yahoo.com']) }),
+  // Outlook only flags new mail through the app badge, without a number (badgeDot). Signed out, it
+  // leaves for Microsoft's marketing page (signedOut); the tab goes to the sign-in page (signIn)
+  // instead. That address asks which account to use every time, so it can't be the tab's own. The
+  // hosts are personal and Microsoft 365 Outlook, their sign-in pages, and their attachments.
+  Object.freeze({ id: 'outlook', label: 'Outlook', title: 'Outlook', kind: 'outlook', brand: '#0078d4', mail: true, countAlerts: true, badgeUnread: true, badgeDot: true, url: 'https://outlook.live.com/mail/', signedOut: /^https:\/\/www\.microsoft\.com\/.*outlook/, signIn: 'https://outlook.live.com/mail/?prompt=select_account', partition: 'persist:outlook', hosts: Object.freeze(['outlook.live.com', 'outlook.office.com', 'outlook.office365.com', 'outlook.cloud.microsoft', 'login.live.com', 'account.live.com', 'login.microsoftonline.com', 'login.microsoft.com', 'attachment.outlook.live.net', 'attachments.office.net']) }),
+  // The store gets a separate persistent session and only loads when opened.
+  Object.freeze({ id: 'amazon', label: 'Amazon', title: 'Amazon Shopping', kind: 'shopping', brand: '#ff9900', lazy: true, url: 'https://www.amazon.com/', partition: 'persist:amazon', hosts: Object.freeze(['amazon.com', 'www.amazon.com']) })
+]);
+
+// Meta's outbound-link redirectors belong in the user's browser, not inside a tab.
+const LINK_SHIMS = new Set(['l.facebook.com', 'lm.facebook.com', 'l.instagram.com', 'l.messenger.com']);
+// LinkedIn's are paths on its own site: the link redirect and the "leaving LinkedIn" page.
+const LINKEDIN_SHIM = /^\/(?:redir\/redirect|safety\/go)(?:\/|$)/;
+const isLinkedInShim = (url) => (url.hostname === 'linkedin.com' || url.hostname.endsWith('.linkedin.com')) && LINKEDIN_SHIM.test(url.pathname);
+
+function isAccountURL(account, value) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.port || url.username || url.password || LINK_SHIMS.has(url.hostname) || isLinkedInShim(url)) return false;
+    return account.hosts.some((host) => host.startsWith('.')
+      ? url.hostname === host.slice(1) || url.hostname.endsWith(host)
+      : url.hostname === host);
+  } catch {
+    return false;
+  }
+}
+
+function isExternalURL(value) {
+  try {
+    const url = new URL(value);
+    return ['https:', 'http:', 'mailto:', 'tel:'].includes(url.protocol)
+      && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+// "(3) Messenger", and Yahoo Mail's "(1,234 unread) - name@yahoo.com - Yahoo Mail".
+function unreadFromTitle(title) {
+  const match = /^\((\d[\d,]*)(?: unread)?\)/.exec(title);
+  return match ? Number(match[1].replaceAll(',', '')) : 0;
+}
+
+// Camera / microphone use still requires an explicit native permission prompt.
+function isAllowedPermission(permission) {
+  return ['notifications', 'media', 'fullscreen', 'clipboard-sanitized-write', 'persistent-storage'].includes(permission);
+}
+
+module.exports = { ACCOUNTS, isAccountURL, isExternalURL, unreadFromTitle, isAllowedPermission };

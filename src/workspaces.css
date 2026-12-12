@@ -1,0 +1,42 @@
+/* Keep all four targets above the app bar, away from the native controls. */
+#workspaces {
+  -webkit-app-region: no-drag;
+  display: flex;
+  margin-left: 24px;
+  gap: 3px;
+}
+#workspaces button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 25px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+#workspaces svg { width: 14px; height: 14px; }
+.has-scene #workspaces { background: color-mix(in srgb, var(--frame) 92%, transparent); border-radius: 8px; }
+#workspaces button:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
+#workspaces button[aria-pressed=true] {
+  background: color-mix(in srgb, var(--control) 13%, var(--frame));
+  color: var(--control);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--control) 30%, transparent);
+}
+#workspaces button:focus-visible { outline-offset: -2px; outline-color: var(--control); }
+#allow-notifications {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 550;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 3px 0;
+}
+#notifications p { margin-top: 5px; font-size: 13px; }
+#notification-list .app-row:disabled { opacity: .55; cursor: default; }

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="100" viewBox="0 0 400 100">
+  <!-- Four circular crops. Shared by profile setup, the list and the lock screen. -->
+  <defs>
+    <linearGradient id="dawn" x2="0" y2="1"><stop stop-color="#96d9d0"/><stop offset=".68" stop-color="#ffecc5"/></linearGradient>
+    <linearGradient id="dusk" x2="0" y2="1"><stop stop-color="#555196"/><stop offset=".7" stop-color="#ffc1bb"/></linearGradient>
+    <linearGradient id="desert" x2="0" y2="1"><stop stop-color="#ffa77d"/><stop offset=".64" stop-color="#ffe1a1"/></linearGradient>
+    <linearGradient id="coast" x2="0" y2="1"><stop stop-color="#8ccdff"/><stop offset=".7" stop-color="#ebf2e4"/></linearGradient>
+    <path id="fir" d="M0 0 -4 11 -2 10 -6 19 -3 17 -8 27 -1 26 -1 32 1 32 1 26 8 27 3 17 6 19 2 10 4 11Z"/>
+    <path id="bird" d="M-6-2Q-2-2 0 1Q2-2 6-2Q2 0 0 3Q-2 0-6-2"/>
+    <path id="star" d="M0-4Q0 0 3 0Q0 0 0 4Q0 0-3 0Q0 0 0-4"/>
+  </defs>
+  <svg width="100" height="100">
+    <path fill="url(#dawn)" d="M0 0H100V100H0Z"/>
+    <circle fill="#fffbdf" cx="60" cy="36" r="15"/>
+    <path fill="#7bb6ab" d="M0 41 12 46 30 30 52 52 68 43 84 57 100 46V100H0Z"/>
+    <path fill="#edf2d9" d="M21 38 30 30 43 43 32 37 28 39 29 35Z"/>
+    <path fill="#42998c" d="M0 50 25 62 50 53 78 37 100 42V100H0Z"/>
+    <path fill="#206960" d="M0 46Q35 49 56 66L100 84V100H0Z"/>
+    <path fill="#0c4643" d="M0 90Q39 72 56 69T100 52V100H0Z"/>
+    <g fill="#0c4643"><use href="#fir" transform="translate(77 36)"/><use href="#fir" transform="translate(66 48) scale(.7)"/><use href="#fir" transform="translate(87 43) scale(.8)"/></g>
+    <g fill="#29665e"><use href="#bird" transform="translate(41 22) scale(.68)"/><use href="#bird" transform="translate(32 18) scale(.45)"/></g>
+  </svg>
+  <svg x="100" width="100" height="100">
+    <path fill="url(#dusk)" d="M0 0H100V100H0Z"/>
+    <path fill="#fff2d5" d="M48 14A14 14 0 1 0 63 33A16 16 0 0 1 48 14"/>
+    <g fill="#fff8ed">
+      <use href="#star" x="70" y="21"/><use href="#star" x="23" y="33"/>
+      <circle cx="32" cy="15" r="1"/><circle cx="58" cy="10" r=".8"/><circle cx="82" cy="36" r="1.1"/>
+      <circle cx="37" cy="41" r=".85"/><circle cx="61" cy="23" r=".8"/>
+    </g>
+    <path fill="#856eaa" d="M0 55Q19 39 37 52T68 51T100 46V100H0Z"/>
+    <path fill="#615694" d="M0 50Q24 50 43 65T100 71V100H0Z"/>
+    <path fill="#4c4277" d="M0 77Q26 79 50 62T100 53V100H0Z"/>
+    <path fill="#363057" d="M0 66Q21 58 50 76T100 71V100H0Z"/>
+    <g fill="#363057"><use href="#fir" transform="translate(21 39)"/><use href="#fir" transform="translate(31 46) scale(.8)"/></g>
+  </svg>
+  <svg x="200" width="100" height="100">
+    <path fill="url(#desert)" d="M0 0H100V100H0Z"/>
+    <circle cx="41" cy="39" r="21" fill="#fff4cf"/>
+    <path fill="#fbab62" d="M0 58Q12 50 44 45T100 51V100H0Z"/>
+    <path fill="#de7552" d="M0 43Q30 49 44 62Q64 50 100 47V100H0Z"/>
+    <path fill="#b64840" d="M0 87Q41 61 65 60T100 52V100H0Z"/>
+    <path fill="#ffb652" d="M56 60Q41 67 32 77L0 87Q24 67 56 60"/>
+    <path fill="#7e393d" d="M0 70Q49 66 100 93V100H0Z"/>
+    <g fill="#923e36"><use href="#bird" x="69" y="32"/><use href="#bird" transform="translate(76 24) scale(.56)"/></g>
+  </svg>
+  <svg x="300" width="100" height="100">
+    <path fill="url(#coast)" d="M0 0H100V100H0Z"/>
+    <path fill="#fff" d="M9 41Q11 33 20 34C20 16 43 15 46 33Q58 31 59 41Z"/>
+    <path fill="#539bc2" d="M0 54H100V100H0Z"/>
+    <path fill="#1e698e" d="M0 70Q40 52 100 76V100H0Z"/>
+    <path fill="#f9fbf8" d="M64 62 67 29H77L80 62Z"/>
+    <path fill="#d95444" d="M64 26 72 19 80 26ZM66 38H78V45H66Z"/>
+    <path fill="#243f5e" d="M67 26H77V31H67ZM24 84Q42 59 62 57T100 55V100H20Z"/>
+    <path fill="#fff" d="M0 73Q19 67 43 70Q20 70 0 78Z"/>
+    <use href="#bird" x="44" y="16" fill="#305775"/>
+  </svg>
+</svg>

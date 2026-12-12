@@ -1,0 +1,118 @@
+{
+  "name": "relay",
+  "version": "2.8.0",
+  "description": "Personal and Business WhatsApp, Messenger, Instagram, LinkedIn, Telegram, Discord, YouTube, Twitch, Kick, Gmail, Yahoo Mail, Outlook and Amazon together in one desktop window.",
+  "main": "src/main.cjs",
+  "private": true,
+  "author": "Relay",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/policy.test.cjs test/profile.test.cjs test/people.test.cjs test/claude-door.test.cjs test/app-bar.test.cjs test/workspaces.test.cjs test/theme-options.test.cjs",
+    "test:people": "node test/people.cjs",
+    "preview:people": "electron test/fixtures/people-main.cjs --people-preview",
+    "test:workspaces": "node test/workspaces.cjs",
+    "test:categories": "node test/categories.cjs",
+    "test:focus": "node test/focus.cjs",
+    "test:amazon": "node test/amazon.cjs",
+    "test:smoke": "node test/smoke.cjs",
+    "test:chrome": "node test/chrome-dock.cjs",
+    "test:themes": "node test/themes.cjs",
+    "test:persistence": "node test/persistence.cjs",
+    "pack": "electron-builder --win --dir",
+    "dist": "electron-builder --win nsis",
+    "dist:portable": "electron-builder --win portable",
+    "pack:mac": "electron-builder --mac --dir",
+    "dist:mac": "electron-builder --mac"
+  },
+  "dependencies": {
+    "koffi": "3.5.0"
+  },
+  "devDependencies": {
+    "electron": "45.3.1",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.64.1"
+  },
+  "build": {
+    "appId": "com.relaychats.desktop",
+    "productName": "Relay",
+    "asar": true,
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "artifactName": "Relay-${version}-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Relay-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "artifactName": "Relay-Setup-${version}.${ext}",
+      "oneClick": false,
+      "perMachine": false,
+      "selectPerMachineByDefault": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Relay",
+      "uninstallDisplayName": "Relay",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.icns",
+      "files": [
+        "!node_modules/koffi",
+        "!node_modules/@koromix"
+      ],
+      "category": "public.app-category.social-networking",
+      "hardenedRuntime": true,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "WhatsApp, Messenger, Instagram, LinkedIn, Telegram and Discord use the microphone for voice messages and calls.",
+        "NSCameraUsageDescription": "WhatsApp, Messenger, Instagram, Telegram and Discord use the camera for photos and video calls."
+      },
+      "notarize": false
+    },
+    "dmg": {
+      "artifactName": "Relay-${version}-mac-${arch}.${ext}"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": true
+    }
+  },
+  "overrides": {
+    "tar@^7.0.0": "8.1.8",
+    "minimatch@>=9 <11": "11.0.12"
+  }
+}

@@ -1,0 +1,38 @@
+# Build output, local test reports and crash dumps
+node_modules/
+dist/
+test-results/
+*.log
+*.dmp
+
+# Relay profiles, browser data and local AI access tokens
+.relay/
+.whatsapp-duo/
+profile-dev/
+Partitions/
+Local Storage/
+IndexedDB/
+Session Storage/
+Cookies
+Cookies-journal
+Local State
+people.json
+people.json.tmp
+settings.json
+settings.json.tmp
+claude-door.json
+claude-door.json.tmp
+
+# Personal environment, assistant settings and signing material
+.env
+.env.*
+!.env.example
+.npmrc
+.mcp.json
+.claude/settings.local.json
+.codex/config.toml
+*.pem
+*.pfx
+*.p12
+*.key
+*.mobileprovision
