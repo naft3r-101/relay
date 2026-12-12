@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="#quick-start"><strong>Quick start</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/naft3r-101/relay/releases/latest"><strong>Download for Windows</strong></a> &nbsp; · &nbsp;
   <a href="docs/guide.md">User guide</a> &nbsp; · &nbsp;
   <a href="docs/build.md">Build &amp; test</a> &nbsp; · &nbsp;
   <a href="docs/privacy.md">Data &amp; privacy</a>
@@ -20,6 +20,7 @@
 
 - **Workspaces** remember your tabs, their order, the last app you used and which alerts you want. Switch between Default, Work, Personal and Entertainment without signing in again.
 - **Focus** hides entertainment tabs and quiets chat alerts. Work and mail keep their usual notification settings.
+- **[AI access](docs/guide.md#ai-access)** lets ChatGPT desktop, Codex or Claude Code read selected tabs. Choose read-only access for summaries or approve individual sends in Full access mode.
 - **Themes** follow your system or a daily schedule. Pick from six illustrated scenes, from Sunrise to City Lights, and turn off motion whenever you like.
 
 ## Share a computer
@@ -36,6 +37,12 @@ Press **Ctrl+Shift+L** on Windows or **⌘⇧L** on Mac to lock immediately. Rel
 Locking closes app pages, so save drafts first. The PIN controls access inside Relay. [See what stays on your computer](docs/privacy.md).
 
 ## Quick start
+
+**Windows x64** · [Download Relay Setup 2.9.0](https://github.com/naft3r-101/relay/releases/download/v2.9.0/Relay-Setup-2.9.0.exe) or see the [latest release](https://github.com/naft3r-101/relay/releases/latest). Quit Relay from the tray before upgrading from 2.8.0 or earlier. The installer is unsigned, so Windows may show an unknown publisher warning. Check the SHA-256 in the release notes.
+
+The installed app checks for updates. Click the version in the bottom right to check manually. You decide when to download and restart. [How updates work](docs/guide.md#updates)
+
+### Try it from source
 
 With Node.js 22.12 or later and npm installed, run these commands from the repository root to try Relay with offline sample pages and a fresh profile.
 
@@ -64,4 +71,4 @@ Build on the target operating system. Chrome is required for Gmail and YouTube. 
 | Shopping | Amazon Shopping (US) |
 | Entertainment | YouTube, Twitch, Kick |
 
-Relay is an independent Electron app. The services run their own websites and handle sign-in. See [data and privacy](docs/privacy.md) for local storage, permissions and the Claude integration.
+Relay is an independent Electron app. The services run their own websites and handle sign-in. See [data and privacy](docs/privacy.md) for local storage, permissions and AI access.

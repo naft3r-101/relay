@@ -1,0 +1,44 @@
+.settings nav:has(#ai-page[aria-pressed=true])::before { translate: 400% 0; }
+.settings nav button { gap: 5px; }
+#ai { max-width: 604px; margin-inline: auto; padding-top: 8px; }
+.ai-row, #ai-apps summary, #ai-modes, #ai-indicator {
+  display: flex; align-items: center; gap: 8px;
+}
+.ai-row { justify-content: space-between; }
+#ai h2, #ai-apps summary { font-size: 15px; font-weight: 600; letter-spacing: -.25px; }
+#ai p { font-size: 13px; margin-top: 8px; }
+#ai :focus-visible, #ai-indicator:focus-visible { outline: 2px solid var(--control); outline-offset: 2px; }
+#ai button, #ai select, #ai-indicator {
+  border: none; border-radius: 7px; font-size: 13px; font-weight: 550; color: var(--ink);
+  background: transparent; cursor: pointer; padding: 6px 12px;
+}
+#ai-modes, #ai select { background: var(--wash); border-radius: 10px; }
+#ai-modes { gap: 1px; padding: 3px; }
+#ai-modes button { color: var(--muted); }
+#ai-modes button:hover { color: var(--ink); }
+#ai-modes [aria-pressed=true] { color: var(--ink); background: light-dark(white,#3a434c); box-shadow: 0 1px 4px #0002; }
+#ai-apps { margin: 18px 0 22px; border-block: 1px solid var(--edge); }
+#ai-apps summary { list-style: none; cursor: pointer; height: 52px; }
+#ai-count { margin-left: auto; color: var(--muted); letter-spacing: 0; font-weight: 500; }
+#ai-apps svg { width: 16px; height: 16px; color: var(--muted); }
+#ai-apps[open] svg { rotate: 180deg; }
+#ai-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px 12px; }
+#ai-options label { display: flex; align-items: center; gap: 8px; height: 24px; font-size: 13px; cursor: pointer; }
+#ai-options input { cursor: pointer; width: 15px; height: 15px; margin: 0; accent-color: var(--control); }
+#ai-apps p { margin: 10px 0 16px; font-size: 12px; }
+#ai-commands { margin-top: 10px; border-radius: 10px; padding: 2px 6px 2px 12px; background: var(--wash); }
+#ai-commands div { display: flex; align-items: center; gap: 12px; font-size: 12px; min-height: 36px; }
+#ai-commands div + div { border-top: 1px solid var(--edge); }
+#ai-commands strong { font-weight: 550; }
+#ai-commands code { flex: 1; user-select: text; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+#ai-commands button { color: var(--control); font-size: 12px; }
+#ai-commands button:hover, #ai-indicator:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+#ai #ai-note, #ai #ai-privacy { font-size: 12px; }
+#ai #ai-privacy { border-top: 1px solid var(--edge); margin-top: 18px; padding-top: 14px; }
+#ai-indicator { font-size: 12px; gap: 5px; padding: 4px 7px; }
+#ai-indicator svg { width: 15px; height: 15px; color: var(--control); }
+@media (max-height: 740px) {
+  #ai { padding-top: 0; }
+  #ai-apps { margin: 12px 0 16px; }
+  #ai #ai-privacy { margin-top: 12px; padding-top: 10px; }
+}

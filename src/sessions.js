@@ -41,7 +41,7 @@ const renderSessions = (() => {
     el('save-profile').textContent = setup ? 'Set PIN & lock' : removing ? 'Turn off PIN' : changing ? 'Save changes' : 'Create profile';
     el('pin-help').hidden = removing;
     el('pin-detail').textContent = removing ? 'You can set up a PIN again here at any time.' :
-      setup ? 'Your Relay logins stay with you. Gmail and YouTube use a separate Chrome profile on Windows. Claude access pauses while PINs are on.' :
+      setup ? 'Your Relay logins stay with you. Gmail and YouTube use a separate Chrome profile on Windows. AI access starts off for each PIN profile.' :
       changing ? 'Choose four digits that other people won’t guess. Your accounts and settings stay the same.' :
       'Lock Relay before handing it over. The new person can sign in with their temporary PIN and change it in Sessions. Each person needs a PIN while sharing Relay.';
     if (changing) el('person-name').value = current.name;

@@ -22,6 +22,8 @@ settings.json
 settings.json.tmp
 claude-door.json
 claude-door.json.tmp
+ai-door-*.json
+ai-door-*.json.tmp
 
 # Personal environment, assistant settings and signing material
 .env

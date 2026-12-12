@@ -158,6 +158,7 @@ function reloadTab(id) {
 (async () => {
   await fs.mkdir(resultsDirectory, { recursive: true });
   profile = await fs.mkdtemp(path.join(os.tmpdir(), 'relay-test-'));
+  await fs.writeFile(path.join(profile, 'settings.json'), JSON.stringify({ claudeAccess: true }));
   let page = await launch();
 
   await check('every tab loads in its own persistent profile, video and shopping tabs only once opened', async () => {
@@ -300,14 +301,14 @@ function reloadTab(id) {
     await page.waitForFunction(async () => (await window.duo.getState()).accounts.find((account) => account.id === 'yahoo').unread === 0);
   });
 
-  await check('Claude can read the mail tabs but not send from them', async () => {
+  await check('AI assistants can read the mail tabs but not send from them', async () => {
     const door = JSON.parse(await fs.readFile(path.join(profile, 'claude-door.json'), 'utf8'));
     const ask = async (route, body) => (await fetch(`http://127.0.0.1:${door.port}/tabs/${route}`, { method: body ? 'POST' : 'GET', headers: { authorization: `Bearer ${door.token}` }, body: body && JSON.stringify(body) })).json();
     for (const id of ['yahoo', 'outlook']) {
       assert.match((await ask(id)).page, /sign in/i);
       const sent = await ask(`${id}/send`, { name: 'Sign in', text: 'Relay test' });
       assert.equal(sent.sent, false);
-      assert.match(sent.reason, /doesn’t let Claude send/);
+      assert.match(sent.reason, /Sending is unavailable/);
     }
   });
 

@@ -128,9 +128,14 @@ main{height:calc(100vh - var(--header-height) - var(--footer-height));margin:0 1
 .statusbar{height:var(--footer-height);display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:11px;color:#4b5a66;user-select:none}.status-left{display:flex;align-items:center;gap:7px;min-width:0}.status-dot{width:5px;height:5px;background:#9ab6a1;border-radius:50%;flex-shrink:0}.status-dot.error{background:#d4a46c}.status-dot.loading{animation:pulse 1.4s infinite}.status-left>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.status-right{display:flex;align-items:center;gap:14px;white-space:nowrap;margin-left:20px}
 #switch-hint {display:flex; align-items:center; gap:4px}
 #app-version {
-  padding-inline-start:14px; border-inline-start:1px solid color-mix(in srgb,currentColor 32%,transparent);
-  font-variant-numeric:tabular-nums; font-weight:550; user-select:all;
+  background:transparent; border:0; color:inherit; padding:0 0 0 14px;
+  border-inline-start:1px solid color-mix(in srgb,currentColor 32%,transparent);
+  font-variant-numeric:tabular-nums; font-weight:550; opacity:1;
 }
+#app-version:disabled {cursor:default}
+#app-version:enabled:hover {text-decoration:underline; text-underline-offset:3px}
+#app-version.has-update {font-weight:650; color:var(--control,currentColor)}
+.status-right:has(.has-update) #switch-hint {display:none}
 #app-version:empty {display:none}
 .status-right kbd{font:9px "Segoe UI",sans-serif;background:rgba(255,255,255,.7);border:1px solid #d5dce1;border-radius:3px;padding:1px 3px;color:#8f9b8d}.business-active{--accent:#7264b2;--accent-light:#efedfa}.business-active .eyebrow{color:#8d82aa}.business-active .status-dot:not(.error){background:#a59ac4}
 .settings-button{display:grid;place-items:center;width:32px;height:32px;margin-left:-6px;border:0;border-radius:8px;background:transparent;box-shadow:inset 0 0 0 1px rgba(16,24,40,.16);color:#4b5a66;transition:background .15s}.settings-button svg{width:18px;height:18px;stroke-width:1.75}.settings-button:hover,.settings-button[aria-expanded=true]{background:rgba(16,24,40,.07);color:#203f31}.toolbar-actions{margin-left:auto}

@@ -1,5 +1,5 @@
 /* Settings and the quick lock in the status bar */
-.settings nav { --page-width: 128px; }
+.settings nav { --page-width: 108px; }
 .settings nav:has(#sessions-page[aria-pressed=true])::before { translate: 300% 0; }
 #quick-lock {
   display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px;

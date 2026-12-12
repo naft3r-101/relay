@@ -12,6 +12,8 @@ const themes = require('./theme-options.cjs');
 const { watchSystemMode } = require('./system-mode.cjs');
 const { createSessionPersistence } = require('./session-persistence.cjs');
 const { selectProfile } = require('./profile.cjs');
+const ai = require('./ai-access.cjs');
+const { createUpdates, installedUpdater } = require('./updates.cjs');
 const { createPeople } = require('./people.cjs');
 const { createClaudeDoor, readInPage, openInPage, drawnInPage, focusSearchInPage, composerInPage } = require('./claude-door.cjs');
 const { openInChrome } = require('./chrome-window.cjs');
@@ -48,9 +50,9 @@ const TIP_FADE = 150;
 // Slim scrollbars without arrow buttons: the card's rounded corners squeeze the arrows. A user
 // style sheet, so a site that styles its own scrollbars keeps them.
 const SCROLLBARS = '::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-button{display:none}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}::-webkit-scrollbar-track{margin:12px 0}::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:99px;background:rgba(128,128,128,.5) padding-box}';
-// Claude's reads run in their own isolated world, out of reach of the sites' scripts.
-const CLAUDE_WORLD = 1001;
-// Time for a site to show a chat after it was opened, before Claude reads it; for
+// Assistant reads run in their own isolated world, out of reach of the sites' scripts.
+const AI_WORLD = 1001;
+// Time for a site to show a chat after it was opened, before reading it; for
 // WhatsApp's search to list results; for a sent message to leave the message box; for a
 // tab that isn't on screen to draw before a read.
 const OPEN_SETTLE = 1500;
@@ -121,7 +123,8 @@ let statusTimer;
 const accounts = new Map();
 const configuredSessions = new WeakSet();
 const sessionPersistence = createSessionPersistence();
-let claudeDoor;
+let aiBridge;
+let updates;
 let exitFlushPromise;
 let exitFlushed = false;
 let quitPending = false;
@@ -140,6 +143,7 @@ function readSettings() {
   try { settings = people.locked ? {} : JSON.parse(fs.readFileSync(path.join(people.folder, 'settings.json'), 'utf8')); }
   catch { settings = {}; }
   if (!settings || typeof settings !== 'object' || Array.isArray(settings)) settings = {};
+  settings.aiAccess = ai.preferences(settings, aiProfile());
   settings.themeSchedule = themes.readSchedule(settings.themeSchedule) ?? themes.defaultSchedule();
   if (!themes.validSiteMode(settings.siteMode)) settings.siteMode = 'follow';
   settings.themeMotion = settings.themeMotion !== false;
@@ -320,7 +324,7 @@ function setOnBar(id, onBar) {
 
 // Settings pages share the card. Keep the active site loaded behind them.
 function setEditing(next, page = settingsPage) {
-  if (people.locked || typeof next !== 'boolean' || !['apps', 'themes', 'notifications', 'sessions'].includes(page)) return;
+  if (people.locked || typeof next !== 'boolean' || !['apps', 'themes', 'notifications', 'sessions', 'ai'].includes(page)) return;
   if (editing === next && (!next || page === settingsPage)) return;
   editing = next;
   settingsPage = page;
@@ -338,7 +342,13 @@ function getState() {
       back: canBrowse(account, -1), forward: canBrowse(account, 1)
     } : null,
     appVersion,
+    update: updates?.state,
     sessions: people.options(),
+    ai: {
+      mode: settings.aiAccess.mode, apps: settings.aiAccess.apps, available: ai.apps,
+      status: aiBridge?.status || 'off',
+      setup: editing && settingsPage === 'ai' ? aiSetup() : undefined
+    },
     activeId,
     focusMode,
     editing,
@@ -457,7 +467,7 @@ function layoutViews() {
     // A site showing something full screen (a Twitch stream) gets the whole window.
     account.view.setBounds(account.fullScreen ? { x: 0, y: 0, width, height }
       : card);
-    account.view.setVisible(((account.id === activeId && !editing) || (account.drawing && onVisibleBar(account.id))) && account.ready && !account.error && !account.docked);
+    account.view.setVisible(!editing && (account.id === activeId || (account.drawing && onVisibleBar(account.id))) && account.ready && !account.error && !account.docked);
   }
   const shown = accounts.get(activeId);
   const dock = shown && !shown.asleep && !shown.error && !editing && win.isVisible() ? shown.dock : null;
@@ -1062,21 +1072,113 @@ function startupMenuItems() {
   return [{ label: IS_MAC ? 'Open at login' : 'Start with Windows', type: 'checkbox', checked: settings.openAtLogin !== false, click: (item) => setOpenAtLogin(item.checked) }];
 }
 
-function setClaudeAccess(enabled) {
-  if (people.enabled) return;
-  settings.claudeAccess = enabled;
-  queueSave();
-  if (enabled) claudeDoor.start().catch((error) => setStatus(`Claude couldn’t be let in: ${error.message}`));
-  else claudeDoor.stop();
+const aiProfile = () => people.enabled ? people.id : null;
+
+function aiSetup() {
+  const script = path.join(app.isPackaged ? process.resourcesPath : path.resolve(__dirname, '..'), 'mcp', 'server.mjs');
+  return ai.setup(script, aiProfile(), !app.isPackaged, process.platform === 'win32');
 }
 
-function claudeMenuItems() {
-  if (people.enabled) return [];
-  return [{ label: 'Let Claude read and send', type: 'checkbox', checked: settings.claudeAccess !== false, click: (item) => setClaudeAccess(item.checked) }];
+async function copyAISetup(key) {
+  const setup = aiSetup();
+  const value = key === 'codex' || key === 'claude' ? setup[key] : setup.args.find((_, i) => key === 'arg' + i);
+  if (!value) return false;
+  await clipboard.writeText(value);
+  return true;
+}
+
+function changeAI(field, value) {
+  settings.aiAccess = ai.change(settings.aiAccess, field, value);
+  // Older installations cannot enforce per-app or read-only limits. Fail closed on downgrade.
+  settings.claudeAccess = false;
+  saveSettings();
+  startAI();
+  publish();
+}
+
+function stopAI() {
+  const old = aiBridge;
+  aiBridge = null;
+  old?.lifetime.abort();
+  try { old?.door.stop(); } catch (error) { console.error('Could not remove local AI connection', error); }
+}
+
+function allowsAI(id, action) {
+  return !people.locked && settings.aiAccess.profile === aiProfile() &&
+    onVisibleBar(id) && ai.allows(settings.aiAccess, id, action);
+}
+
+function startAI() {
+  stopAI();
+  if (people.locked || settings.aiAccess.mode === 'off') return;
+  const profile = aiProfile();
+  const file = path.join(app.getPath('userData'), profile ? 'ai-door-' + profile + '.json' : 'claude-door.json');
+  const lifetime = new AbortController();
+  const current = () => !lifetime.signal.aborted && !people.locked && aiProfile() === profile;
+  const bridge = { lifetime, status: 'starting', busy: new Set() };
+  async function perform(id, action, name, text, request) {
+    const account = accounts.get(id);
+    const signal = request ? AbortSignal.any([lifetime.signal, request, AbortSignal.timeout(80000)]) : lifetime.signal;
+    function check() {
+      if (!current() || signal.aborted || !account || accounts.get(id) !== account || !allowsAI(id, action)) {
+        throw Object.assign(new Error('Check the access level and allowed apps in Settings → AI access.'), { status: 403 });
+      }
+    }
+    check();
+    // An open or send must never race another operation on the same composer.
+    if (bridge.busy.has(id) || (action === 'send' && bridge.confirming)) {
+      throw Object.assign(new Error('Relay is busy. Try again shortly.'), { status: 409 });
+    }
+    bridge.busy.add(id);
+    if (action === 'send') bridge.confirming = true;
+    try {
+      if (action === 'send') {
+        if (account.media || account.mail) return { id, sent: false, reason: 'Sending is unavailable in ' + account.title + '.' };
+        const { response } = await dialog.showMessageBox(win, {
+          type: 'question', title: 'Relay · AI access', buttons: ['Cancel', 'Send'], defaultId: 0, cancelId: 0, signal,
+          message: 'Send a message to ' + name + ' on ' + account.title + '?', detail: text
+        });
+        check();
+        if (response !== 1) return { id, sent: false, reason: 'Send cancelled in Relay.' };
+      }
+      const result = await drawnForAI(id, () => {
+        if (action === 'read') return aiRead(id, check);
+        if (action === 'open') return aiOpen(id, name, check);
+        return aiSend(id, name, text, check);
+      });
+      check();
+      return result;
+    } finally {
+      bridge.busy.delete(id);
+      if (action === 'send') bridge.confirming = false;
+    }
+  }
+  bridge.door = createClaudeDoor({
+    file, listTabs: () => current() ? aiTabs() : [],
+    readTab: id => perform(id, 'read'),
+    openChat: (id, name) => perform(id, 'open', name),
+    sendMessage: (id, name, text, signal) => perform(id, 'send', name, text, signal)
+  });
+  aiBridge = bridge;
+  bridge.door.start().then(() => {
+    if (!current()) return;
+    bridge.status = 'ready';
+    publish();
+  }).catch(error => {
+    if (!current()) return;
+    bridge.status = 'failed';
+    console.error('Could not enable AI access', error.message);
+    publish();
+  });
+}
+
+function showAISettings() {
+  showWindow();
+  setEditing(true, 'ai');
 }
 
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
-const runInTab = (contents, fn, ...args) => contents.executeJavaScriptInIsolatedWorld(CLAUDE_WORLD, [{ code: `(${fn})(${args.map((arg) => JSON.stringify(arg)).join(', ')})` }]);
+const runInTab = (contents, fn, ...args) => contents.executeJavaScriptInIsolatedWorld(AI_WORLD, [{ code: `(${fn})(${args.map((arg) => JSON.stringify(arg)).join(', ')})` }]);
 
 // A tab that isn't on screen (the window in the tray, or another tab chosen) draws no
 // frames, so a list the site renders on its next frame, like WhatsApp's chats, stays empty.
@@ -1106,36 +1208,32 @@ async function clearFocused(contents) {
   await wait(100);
 }
 
-function claudeTabs() {
-  if (people.enabled) return [];
-  return orderedAccounts().filter(account => account.kind !== 'shopping')
+function aiTabs() {
+  return orderedAccounts().filter(account => allowsAI(account.id, 'read'))
     .map(({ id, label, title, ready, error, unread }) => ({ id, label, title, ready, error, unread, active: id === activeId }));
 }
 
 const notLoaded = (account) => account.docked ? `${account.title} runs in Chrome, where Relay can’t read it.` : account.error || (account.external ? `${account.title} opens in Chrome, outside Relay.` : !onVisibleBar(account.id) ? 'This app isn’t currently on the bar.' : account.asleep ? 'This tab loads when the user first opens it.' : 'This tab hasn’t finished loading.');
 
 // The tab's page, if it is loaded and still on its own site.
-function claudeContents(account) {
-  if (people.enabled || accounts.get(account.id) !== account) return null;
+function aiContents(account) {
+  if (!allowsAI(account.id, 'read') || accounts.get(account.id) !== account) return null;
   const contents = account.view.webContents;
   return onVisibleBar(account.id) && account.ready && contents && !contents.isDestroyed() && isAccountURL(account, contents.getURL()) ? contents : null;
 }
 
 // A tab that isn't the one shown draws nothing, not even for capturePage, so its page can be
-// blank (WhatsApp lists no chats until it has been on screen once). For Claude's work it is
+// blank (WhatsApp lists no chats until it has been on screen once). For an AI request it is
 // shown under the tab on screen, which covers it, and hidden again after.
-async function drawnForClaude(id, task) {
-  if (people.enabled) return null;
+async function drawnForAI(id, task) {
   const account = accounts.get(id);
-  // Shopping sessions, including sign-in and orders, stay outside the chat tools.
-  if (account?.kind === 'shopping') return null;
   if (!account || !onVisibleBar(id) || id === activeId || !win || win.isDestroyed()) return task();
   const active = accounts.get(activeId)?.view;
   const children = win.contentView.children;
   if (active && children.indexOf(account.view) > children.indexOf(active)) {
     const focused = active.webContents.isFocused();
     win.contentView.addChildView(active); // Re-adding a view makes it the topmost one.
-    win.contentView.addChildView(tipView); // The tooltips stay above every site.
+    if (tipView) win.contentView.addChildView(tipView); // The tooltips stay above every site.
     if (focused) active.webContents.focus();
   }
   account.drawing = true;
@@ -1148,21 +1246,22 @@ async function drawnForClaude(id, task) {
   }
 }
 
-async function claudeRead(id) {
+async function aiRead(id, check) {
   const account = accounts.get(id);
   if (!account || !onVisibleBar(id)) return null;
   const about = { id, title: account.title, unread: account.unread };
-  const contents = claudeContents(account);
+  const contents = aiContents(account);
   if (!contents) return { ...about, ready: false, error: notLoaded(account) };
   await drawFor(contents, READ_DRAW);
+  check();
   const page = await runInTab(contents, readInPage);
   return { ...about, ready: true, url: contents.getURL(), ...page };
 }
 
-async function claudeOpen(id, name) {
+async function aiOpen(id, name, check) {
   const account = accounts.get(id);
   if (!account) return null;
-  const contents = claudeContents(account);
+  const contents = aiContents(account);
   if (!contents) return { id, opened: false, reason: notLoaded(account) };
   // A link to a page on the tab's own site (a Discord message link, say) opens that page.
   if (/^https:\/\//i.test(name)) {
@@ -1173,47 +1272,61 @@ async function claudeOpen(id, name) {
       return { id, opened: false, reason: 'That link didn’t open.' };
     }
     await drawFor(contents, OPEN_SETTLE);
-    return { opened: true, chat: name, ...(await claudeRead(id)) };
+    check();
+    return { opened: true, chat: name, ...(await aiRead(id, check)) };
   }
   if (account.media) return { id, opened: false, reason: `${account.title} has no chat list. Give an https link on its own site instead.` };
   await drawFor(contents, READ_DRAW);
+  check();
   let result = await runInTab(contents, openInPage, name);
+  check();
   if (!result?.opened && account.kind === 'whatsapp' && result?.visible && await runInTab(contents, focusSearchInPage)) {
     // Not among the chats shown: look it up with WhatsApp's own search, then clear the search.
+    check();
     await clearFocused(contents);
+    check();
     await contents.insertText(name);
     await drawFor(contents, SEARCH_SETTLE);
+    check();
     result = await runInTab(contents, openInPage, name);
-    if (await runInTab(contents, focusSearchInPage)) await clearFocused(contents);
+    check();
+    if (await runInTab(contents, focusSearchInPage)) {
+      check();
+      await clearFocused(contents);
+    }
   }
   if (!result?.opened) return { id, ...result };
   await drawFor(contents, OPEN_SETTLE);
-  return { ...result, ...(await claudeRead(id)) };
+  check();
+  return { ...result, ...(await aiRead(id, check)) };
 }
 
 // Sends one text message the way the user would: open the chat, type, press Send. It stops
 // before sending when the open chat isn't the one asked for, the message box holds the
 // user's draft, or the box doesn't hold exactly the text given.
-async function claudeSend(id, name, text) {
+async function aiSend(id, name, text, check) {
   const account = accounts.get(id);
   if (!account) return null;
-  if (account.media || account.mail) return { id, sent: false, reason: `Relay doesn’t let Claude send in ${account.title}.` };
-  const opened = await claudeOpen(id, name);
+  const opened = await aiOpen(id, name, check);
+  check();
   if (!opened.opened) return { ...opened, sent: false };
-  const contents = claudeContents(account);
+  const contents = aiContents(account);
   const stop = (reason, extra = {}) => ({ id, chat: opened.chat, sent: false, reason, ...extra });
   if (!contents) return stop('The tab stopped before the message could be typed.');
+  if (opened.chat?.trim().toLowerCase() !== name.toLowerCase()) return stop('The matching chat has a different name. Use the exact chat name.');
   const shown = account.kind === 'whatsapp' ? `${opened.open?.chat || ''} ${opened.open?.status || ''}` : opened.text || '';
   if (!shown.toLowerCase().includes(String(opened.chat).toLowerCase())) return stop(`The chat on screen isn’t "${opened.chat}". Nothing was sent.`);
   const focus = await runInTab(contents, composerInPage, 'focus');
   if (!focus.ok) return stop(focus.reason || 'Couldn’t put the cursor in the message box. Nothing was sent.', focus.draft ? { draft: focus.draft } : {});
   const lines = text.split('\n');
   for (const [index, line] of lines.entries()) {
+    check();
     if (index) pressKey(contents, 'Return', ['shift']);
     if (line) await contents.insertText(line);
   }
   await drawFor(contents, 300);
   const typed = await runInTab(contents, composerInPage, 'text');
+  check();
   if (!typed.ok || !sameText(typed.text, text)) {
     await clearFocused(contents);
     return stop('The message box didn’t take the text exactly as written, so it was cleared and nothing was sent.', { typed: typed.text });
@@ -1226,12 +1339,52 @@ async function claudeSend(id, name, text) {
   }
   // No Send button, or it ignored the click: Enter sends.
   if (await stillTyped()) {
+    check();
     pressKey(contents, 'Return');
     await drawFor(contents, SEND_SETTLE);
   }
   const left = await runInTab(contents, composerInPage, 'text');
   if (left.text) return stop('The message is still in the message box. It may not have gone out.', { typed: left.text });
-  return { ...(await claudeRead(id)), chat: opened.chat, sent: true };
+  check();
+  return { ...(await aiRead(id, check)), chat: opened.chat, sent: true };
+}
+
+function setupUpdates() {
+  return createUpdates({
+    updater: installedUpdater(app), publish, notify: setStatus,
+    session: () => !win || win.isDestroyed() || quitting || people.locked ? null : sessionEpoch,
+    async confirm({ restart, version, size }) {
+      const { response } = await dialog.showMessageBox(win, {
+        type: 'question', title: 'Relay updates', defaultId: 0, cancelId: 0,
+        buttons: ['Later', restart ? 'Restart and update' : 'Download'],
+        message: restart ? 'Restart to install Relay ' + version + '?' : 'Download Relay ' + version + '?',
+        detail: restart ? 'Save your drafts first. Relay will close, install the update and reopen.'
+          : 'The Windows installer is ' + Math.ceil(size / 1048576) + ' MB. You can keep using Relay while it downloads from GitHub.'
+      });
+      return response === 1;
+    },
+    async beforeInstall() {
+      // Save before handing off to NSIS. The normal before-quit handler does the final
+      // flush and closes Chrome helpers only once the updater actually requests a quit.
+      saveSettings();
+      if (!await sessionPersistence.flush()) throw Error('Could not save sessions');
+    }
+  });
+}
+
+function updateMenuItems() {
+  if (!updates) return [];
+  const { phase, version, percent } = updates.state;
+  const labels = {
+    idle: 'Check for updates…', checking: 'Checking for updates…',
+    available: 'Download Relay ' + version + '…', downloading: 'Downloading update · ' + percent + '%',
+    ready: 'Restart to update…', verifying: 'Verifying update…', installing: 'Installing update…'
+  };
+  return [{ label: labels[phase], enabled: ['idle', 'available', 'ready'].includes(phase), click: () => {
+    if (people.locked || phase !== updates.state.phase) return;
+    showWindow();
+    void updates.act();
+  } }];
 }
 
 function showMenu() {
@@ -1252,11 +1405,12 @@ function showMenu() {
     { label: 'Notifications…', click: () => setEditing(true, 'notifications') },
     { label: 'Themes…', click: () => setEditing(true, 'themes') },
     { label: 'Sessions…', click: () => setEditing(true, 'sessions') },
+    { label: 'AI access…', click: showAISettings },
     { type: 'separator' },
     { label: 'Open downloads folder', click: () => shell.openPath(app.getPath('downloads')) },
     { label: `Reset ${label || 'tab'} login…`, enabled: ours, click: resetAccount },
     { type: 'separator' },
-    ...claudeMenuItems(),
+    ...updateMenuItems(),
     ...startupMenuItems(),
     { label: 'Quit Relay', accelerator: 'CmdOrCtrl+Q', click: () => app.quit() }
   ]).popup({ window: win });
@@ -1284,7 +1438,8 @@ function buildTrayMenu() {
     { type: 'separator' },
     ...orderedAccounts().map((account) => ({ label: `${account.label}${account.unread ? ` (${account.unread})` : ''}`, click: () => showAccount(account.id) })),
     { type: 'separator' },
-    ...claudeMenuItems(),
+    { label: 'AI access…', click: showAISettings },
+    ...updateMenuItems(),
     ...startupMenuItems(),
     { label: 'Quit Relay', click: () => app.quit() }
   ]);
@@ -1349,7 +1504,7 @@ function lockRelay(requested) {
   deniedMedia.clear();
   setDockShortcuts(false);
   dockInFront = null;
-  try { claudeDoor?.stop(); } catch (error) { console.error('Could not finish closing chat access', error); }
+  stopAI();
   const old = [...accounts.values()];
   accounts.clear();
   for (const account of old) {
@@ -1393,6 +1548,7 @@ async function openSession() {
   }
   if (epoch !== sessionEpoch || !win || win.isDestroyed()) return;
   win.webContents.navigationHistory.clear();
+  startAI();
   if (accounts.get(activeId)?.docked && win.isVisible()) wake(accounts.get(activeId));
   publish();
 }
@@ -1415,7 +1571,8 @@ async function profileAction(action, data) {
   } else {
     if (action === 'disable') {
       setApplicationMenu();
-      if (settings.claudeAccess !== false) claudeDoor.start().catch(error => console.error('Could not resume chat access', error));
+      settings.aiAccess = ai.preferences(settings, aiProfile());
+      changeAI('mode', 'off');
     }
     publish();
   }
@@ -1516,6 +1673,7 @@ async function createWindow() {
     if (tipView && !tipView.webContents.isDestroyed()) tipView.webContents.close();
   });
   win.on('closed', () => {
+    stopAI();
     for (const account of accounts.values()) {
       clearTimeout(account.alertTimer);
       clearTimeout(account.clearTimer);
@@ -1555,6 +1713,7 @@ function registerIPC() {
   handle('duo:profile', profileAction);
   handle('duo:lock', lockRelay);
   handle('duo:state', getState);
+  handle('duo:update', () => updates?.act());
   handle('duo:workspace', switchWorkspace);
   handle('duo:notifications', setNotifications);
   handle('duo:switch', (id) => { switchAccount(id); return getState(); });
@@ -1568,6 +1727,8 @@ function registerIPC() {
   handle('duo:tip', showTip);
   handle('duo:tab-menu', showTabMenu);
   handle('duo:edit', setEditing);
+  handle('duo:ai', changeAI);
+  handle('duo:copy-ai', copyAISetup);
   handle('duo:theme', setTheme);
   handle('duo:theme-schedule', setThemeSchedule);
   handle('duo:site-mode', setSiteMode);
@@ -1611,7 +1772,8 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on('will-quit', () => {
     clearInterval(idleTimer);
-    claudeDoor?.stop();
+    updates?.stop();
+    stopAI();
     sessionPersistence.stop();
     clearTimeout(savingTimer);
     clearTimeout(statusTimer);
@@ -1639,15 +1801,12 @@ if (!app.requestSingleInstanceLock()) {
       applyTheme();
       publish();
     });
+    updates = setupUpdates();
     createTray();
     registerIPC();
-    claudeDoor = createClaudeDoor({ file: path.join(app.getPath('userData'), 'claude-door.json'), listTabs: claudeTabs,
-      readTab: (id) => drawnForClaude(id, () => claudeRead(id)),
-      openChat: (id, name) => drawnForClaude(id, () => claudeOpen(id, name)),
-      sendMessage: (id, name, text) => drawnForClaude(id, () => claudeSend(id, name, text)) });
     await createWindow();
+    updates?.start();
     if (!people.locked && app.isPackaged && ['win32', 'darwin'].includes(process.platform)) setOpenAtLogin(settings.openAtLogin !== false);
-    if (!people.enabled && settings.claudeAccess !== false) claudeDoor.start().catch((error) => console.error('Could not open the door for Claude:', error.message));
     // A Dock click reopens the hidden window.
     app.on('activate', () => {
       if (win && !win.isDestroyed()) showWindow();

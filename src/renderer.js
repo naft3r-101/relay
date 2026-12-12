@@ -41,8 +41,24 @@ function positionUnderline() {
 }
 new ResizeObserver(positionUnderline).observe(tablist);
 
+function renderVersion({ appVersion, update }) {
+  const button = $('app-version');
+  const label = 'Relay v' + appVersion;
+  const phase = update?.phase;
+  const text = {
+    checking: 'Checking…', available: 'Update available', downloading: 'Downloading ' + update?.percent + '%',
+    ready: 'Restart to update', verifying: 'Verifying…', installing: 'Installing…'
+  }[phase];
+  button.textContent = text ? label + ' · ' + text : label;
+  button.disabled = !['idle', 'available', 'ready'].includes(phase);
+  button.title = !update ? '' : phase === 'available' ? 'Download Relay ' + update.version
+    : phase === 'ready' ? 'Restart and install Relay ' + update.version : text || 'Check for updates';
+  if (button.title) button.setAttribute('aria-label', label + ' · ' + button.title);
+  button.classList.toggle('has-update', phase === 'available' || phase === 'ready');
+}
+
 function render(next) {
-  if (!state) $('app-version').textContent = `Relay v${next.appVersion}`;
+  renderVersion(next);
   if (state && (state.activeWorkspace !== next.activeWorkspace || state.focusMode !== next.focusMode)) {
     hideTip();
     if (drag) {
@@ -100,6 +116,7 @@ function render(next) {
   }
   renderSettings(previous);
   renderSessions(state);
+  renderAI(state);
   // Follow the saved tab order, unless the user is dragging a tab right now.
   if (!drag?.moved && order.join() !== tabIds().join()) {
     const focused = document.activeElement;
@@ -569,6 +586,10 @@ for (const button of workspaceButtons) {
   });
 }
 $('notifications-page').addEventListener('click', () => run(() => window.duo.edit(true, 'notifications')));
+for (const id of ['ai-page', 'ai-indicator']) {
+  $(id).addEventListener('click', () => run(() => window.duo.edit(true, 'ai')));
+}
+$('app-version').addEventListener('click', () => run(() => window.duo.update()));
 $('sessions-page').addEventListener('click', () => run(() => window.duo.edit(true, 'sessions')));
 $('allow-notifications').addEventListener('click', () => run(() => window.duo.setNotifications(!state.notifications)));
 $('focus-mode').addEventListener('click', () => run(() => window.duo.toggleFocus()));

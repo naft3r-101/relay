@@ -1,6 +1,6 @@
 {
   "name": "relay",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "description": "Personal and Business WhatsApp, Messenger, Instagram, LinkedIn, Telegram, Discord, YouTube, Twitch, Kick, Gmail, Yahoo Mail, Outlook and Amazon together in one desktop window.",
   "main": "src/main.cjs",
   "private": true,
@@ -8,7 +8,8 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/policy.test.cjs test/profile.test.cjs test/people.test.cjs test/claude-door.test.cjs test/app-bar.test.cjs test/workspaces.test.cjs test/theme-options.test.cjs",
+    "test": "node --test test/policy.test.cjs test/profile.test.cjs test/people.test.cjs test/claude-door.test.cjs test/ai-access.test.cjs test/updates.test.cjs test/app-bar.test.cjs test/workspaces.test.cjs test/theme-options.test.cjs",
+    "test:ai": "node test/ai.cjs",
     "test:people": "node test/people.cjs",
     "preview:people": "electron test/fixtures/people-main.cjs --people-preview",
     "test:workspaces": "node test/workspaces.cjs",
@@ -20,17 +21,21 @@
     "test:themes": "node test/themes.cjs",
     "test:persistence": "node test/persistence.cjs",
     "pack": "electron-builder --win --dir",
-    "dist": "electron-builder --win nsis",
+    "dist": "electron-builder --win nsis --publish never",
+    "verify:windows": "node scripts/verify-windows-release.cjs",
     "dist:portable": "electron-builder --win portable",
     "pack:mac": "electron-builder --mac --dir",
     "dist:mac": "electron-builder --mac"
   },
   "dependencies": {
+    "electron-updater": "6.8.11",
     "koffi": "3.5.0"
   },
   "devDependencies": {
+    "@noble/hashes": "1.8.0",
     "electron": "45.3.1",
     "electron-builder": "26.18.0",
+    "js-yaml": "4.3.2",
     "playwright-core": "1.64.1"
   },
   "build": {
@@ -42,10 +47,19 @@
       "assets/**/*",
       "package.json"
     ],
+    "extraResources": [
+      { "from": "mcp/server.mjs", "to": "mcp/server.mjs" }
+    ],
     "directories": {
       "output": "dist"
     },
     "win": {
+      "publish": {
+        "provider": "github",
+        "owner": "naft3r-101",
+        "repo": "relay",
+        "releaseType": "release"
+      },
       "target": [
         {
           "target": "nsis",

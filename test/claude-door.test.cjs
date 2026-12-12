@@ -83,6 +83,18 @@ test('closing the door removes its file and stops answering; a new door gets a n
   fs.rmSync(folder, { recursive: true, force: true });
 });
 
+test('revoking access during startup cannot restore a token', async t => {
+  const { door, file, folder } = openDoor();
+  t.after(() => { door.stop(); fs.rmSync(folder, { recursive: true, force: true }); });
+  const pending = door.start();
+  door.stop();
+  await pending;
+  assert.equal(door.isOpen(), false);
+  assert.equal(fs.existsSync(file), false);
+  await door.start();
+  assert.ok(fs.existsSync(file));
+});
+
 test('the MCP server lists its tools and reads through the door', async (t) => {
   const { door, file, folder } = openDoor();
   t.after(() => { door.stop(); fs.rmSync(folder, { recursive: true, force: true }); });

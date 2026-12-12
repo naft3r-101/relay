@@ -32,7 +32,8 @@ function initializeProfile(home, legacy, withLegacyLock) {
           errorOnExist: true,
           filter(source) {
             const relative = path.relative(legacy, source);
-            if (['lockfile', 'SingletonLock', 'SingletonSocket', 'SingletonCookie', 'DevToolsActivePort', 'claude-door.json'].includes(relative)) return false;
+            if (/^(?:claude-door|ai-door-[\w-]+)\.json(?:\.tmp)?$/.test(relative)) return false;
+            if (['lockfile', 'SingletonLock', 'SingletonSocket', 'SingletonCookie', 'DevToolsActivePort'].includes(relative)) return false;
             if (fs.lstatSync(source).isSymbolicLink()) throw new Error(`Cannot safely migrate the linked path ${relative}`);
             return true;
           }

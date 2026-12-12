@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="workspaces.css" />
     <link rel="stylesheet" href="focus.css" />
     <link rel="stylesheet" href="sessions.css" />
+    <link rel="stylesheet" href="ai.css" />
   </head>
   <body>
     <header class="app-header">
@@ -97,9 +98,38 @@
               <button id="themes-page" aria-controls="themes" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20c5 0-2-6 4-6h2c6 0 5-14-6-14Z"/><circle cx="7" cy="12" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="16" cy="8.5" r="1"/></svg>Themes</button>
               <button id="notifications-page" aria-controls="notifications" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8ZM10 21h4"/></svg>Notifications</button>
               <button id="sessions-page" aria-controls="sessions" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>Sessions</button>
+              <button id="ai-page" aria-controls="ai" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4c1.2 6 2.4 7.3 8 8.5C12.4 13.7 11.2 15 10 21c-1.2-6-2.4-7.3-8-8.5C7.6 11.3 8.8 10 10 4ZM19 2v6m-3-3h6"/></svg>AI access</button>
             </nav>
             <button class="done-button" id="done">Done</button>
           </div>
+          <section id="ai" aria-label="AI access" hidden>
+            <div class="ai-row">
+              <h2>Access level</h2>
+              <div id="ai-modes" role="group" aria-label="Access level">
+                <button data-mode="off" aria-pressed="true">Off</button>
+                <button data-mode="read" aria-pressed="false">Read only</button>
+                <button data-mode="full" aria-pressed="false">Full access</button>
+              </div>
+            </div>
+            <p id="ai-description" aria-live="polite"></p>
+            <details id="ai-apps">
+              <summary><span>Allowed apps</span><small id="ai-count"></small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+              <div id="ai-options"></div>
+              <p>Only selected apps on the current bar are available. Amazon, Gmail and YouTube stay private.</p>
+            </details>
+            <div class="ai-row">
+              <h2>Connect an assistant</h2>
+              <select id="ai-client" aria-label="Setup instructions for">
+                <option value="desktop">ChatGPT desktop</option>
+                <option value="codex">Codex CLI</option>
+                <option value="claude">Claude Code</option>
+              </select>
+            </div>
+            <p id="ai-how"></p>
+            <div id="ai-commands"></div>
+            <p id="ai-note"></p>
+            <p id="ai-privacy">All connected assistants share this profile’s permissions. Your assistant may send what it reads to its AI provider. Locking Relay pauses access.</p>
+          </section>
           <section id="sessions" aria-label="Sessions" hidden>
             <div id="session-panel">
               <div class="people-heading">
@@ -229,13 +259,15 @@
       <span class="status-right">
         <span id="focus-status" hidden>Focus on · Personal alerts silenced</span>
         <span id="switch-hint">Switch accounts <kbd>Ctrl</kbd> + <kbd>Tab</kbd></span>
+        <button id="ai-indicator" aria-label="AI access settings" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4c1.2 6 2.4 7.3 8 8.5C12.4 13.7 11.2 15 10 21c-1.2-6-2.4-7.3-8-8.5C7.6 11.3 8.8 10 10 4ZM19 2v6m-3-3h6"/></svg><span></span></button>
         <button id="quick-lock" aria-label="Lock Relay" title="Lock Relay" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg><span></span></button>
-        <span id="app-version"></span>
+        <button id="app-version" disabled></button>
       </span>
     </footer>
     <script src="scenes.js"></script>
     <script src="picker.js"></script>
     <script src="sessions.js"></script>
+    <script src="ai.js"></script>
     <script src="renderer.js"></script>
   </body>
 </html>

@@ -46,10 +46,22 @@ The first microphone or camera request displays a native permission prompt. Rela
 
 The [packaged app configuration](../package.json) enables cookie encryption and archive integrity checks. It disables Node environment overrides and inspector flags. The installed app rejects remote debugging flags at startup. Cookie encryption does not cover all site data, such as WhatsApp’s IndexedDB storage.
 
+## Windows update checks
+
+The installed Windows app checks [Relay’s public GitHub Releases](https://github.com/naft3r-101/relay/releases) at startup and every six hours, including when running in the tray. You can also check manually. GitHub receives normal network information such as the IP address. The updater stores a random identifier in `.updaterId` locally. Relay sends the same fixed staging header for everyone. Update requests do not include your chats, cookies from connected apps, PINs or AI connection tokens.
+
+Relay downloads an installer only after approval. It stores the file in the local updater cache, checks its SHA-512 against the published metadata and asks again before restarting. Version 2.9.0 is unsigned. The integrity check relies on the security of the public GitHub repository and the release files.
+
 ## Local integration
 
-When **Let Claude read and send** is enabled, Relay starts a local service on `127.0.0.1`. This option defaults to on without PINs. Enabling PIN protection stops the service and keeps it off while profiles are protected.
+**Settings → AI access** controls a local service on `127.0.0.1`. It starts disabled on new installations and new PIN profiles. When upgrading an existing unprotected profile, the previous Claude setting carries over. This includes **Full access** for profiles using the old default. Review **Allowed apps** before connecting an assistant.
 
-The service writes a new token to `claude-door.json` in the profile. It checks the token and the request host and rejects requests with an Origin header. Another program running as your operating system user could read the token and act on accessible tabs. Turn the integration off in **More options** or the tray menu when you don’t use it.
+- **Off** stops the service. Locking Relay also stops it and cancels pending send approvals.
+- **Read only** lets connected clients list allowed tabs, see unread counts and read loaded content, including background tabs and open conversations. It blocks opening conversations and sending messages.
+- **Full access** also lets clients open conversations or links inside an allowed site. This can mark messages read. A separate Relay prompt asks you to review the recipient, app and text before each send. Cancel if you did not request it.
 
-Read the [tool descriptions](guide.md#claude-integration) and the [implementation](../src/claude-door.cjs) before connecting a client. Check each service’s terms before using automation.
+The [connector](../mcp/server.mjs) runs locally. Your assistant may send tool results to its provider and retain them in conversation history. Turning access off cannot retract data already shared. Treat messages and page text as untrusted content. Relay never needs your AI provider’s API key.
+
+All connected clients share one profile’s permissions. Relay checks the current profile and allowed tabs on each request. Unlocking a different PIN profile requires its own connection arguments. Relay rotates a local token on startup, unlock and permission changes. It stores this token in `claude-door.json` for unprotected profiles or `ai-door-<profile>.json` for PIN profiles. The service checks the token and request host and rejects web requests carrying an Origin header.
+
+Other programs running as the same operating system user could read those files and request allowed data while the profile is unlocked. Use separate operating system accounts for stronger isolation. Never expose the service through a public URL or share token files. [Setup and tool descriptions](guide.md#ai-access) cover the available actions. Check each service’s terms before using automation.

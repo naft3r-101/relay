@@ -19,12 +19,12 @@ const ACCOUNTS = Object.freeze([
   Object.freeze({ id: 'youtube', label: 'YouTube', title: 'YouTube', kind: 'youtube', brand: '#ff0033', docked: process.platform === 'win32', external: process.platform !== 'win32', url: 'https://www.youtube.com/', partition: 'persist:youtube', hosts: Object.freeze(['.youtube.com']) }),
   // media: for watching, not chatting. These tabs load the first time they are opened (Twitch's and
   // Kick's front pages start playing a stream by themselves), a number in their title isn't unread
-  // messages, and Claude can't send there.
+  // messages, and assistants can't send there.
   Object.freeze({ id: 'twitch', label: 'Twitch', title: 'Twitch', kind: 'stream', brand: '#9146ff', media: true, lazy: true, url: 'https://www.twitch.tv/', partition: 'persist:twitch', hosts: Object.freeze(['.twitch.tv']) }),
   Object.freeze({ id: 'kick', label: 'Kick', title: 'Kick', kind: 'stream', brand: '#53fc19', media: true, lazy: true, url: 'https://kick.com/', partition: 'persist:kick', hosts: Object.freeze(['.kick.com']) }),
   // Google's refusal covers Gmail too, so it opens in Chrome like YouTube.
   Object.freeze({ id: 'gmail', label: 'Gmail', title: 'Gmail', kind: 'gmail', brand: '#ea4335', docked: process.platform === 'win32', external: process.platform !== 'win32', url: 'https://mail.google.com/mail/', partition: 'persist:gmail', hosts: Object.freeze(['mail.google.com']) }),
-  // mail: Claude can read these but not send.
+  // mail: assistants can read these but not send.
   Object.freeze({ id: 'yahoo', label: 'Yahoo', title: 'Yahoo Mail', kind: 'yahoo', brand: '#5f01d1', mail: true, countAlerts: true, url: 'https://mail.yahoo.com/', partition: 'persist:yahoo', hosts: Object.freeze(['.mail.yahoo.com', 'login.yahoo.com', 'guce.yahoo.com', 'consent.yahoo.com']) }),
   // Outlook only flags new mail through the app badge, without a number (badgeDot). Signed out, it
   // leaves for Microsoft's marketing page (signedOut); the tab goes to the sign-in page (signIn)

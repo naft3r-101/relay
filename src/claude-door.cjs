@@ -1,11 +1,11 @@
 'use strict';
 
-// A door for Claude (mcp/server.mjs), open only while "Let Claude read and send" is on.
+// Local service for MCP clients. Relay checks the current profile, mode and app on each request.
 // The app still refuses a debugging port, which would hand any program every page and
 // cookie. This door can list the tabs, read what a tab shows, open a chat by name (or a
 // link on the tab's own site) and send a text message in a chat, nothing else. It listens
 // on 127.0.0.1 only, needs the token
-// written to claude-door.json in the user's own profile (a new one every launch), and
+// written to the user's own profile (rotated when permissions change), and
 // turns away web pages (an Origin header or a Host other than 127.0.0.1).
 const http = require('node:http');
 const crypto = require('node:crypto');
@@ -55,7 +55,7 @@ function createClaudeDoor({ file, listTabs, readTab, openChat, sendMessage }) {
     });
   }
 
-  async function route(req) {
+  async function route(req, signal) {
     const url = new URL(req.url, 'http://127.0.0.1');
     const [first, id, action, ...rest] = url.pathname.split('/').filter(Boolean);
     if (first !== 'tabs' || rest.length) throw new DoorError(404, 'Not found');
@@ -66,7 +66,7 @@ function createClaudeDoor({ file, listTabs, readTab, openChat, sendMessage }) {
       if (typeof name !== 'string' || !name.trim() || name.length > 200) throw new DoorError(400, 'Give the chat name');
       if (action === 'open') return openChat(id, name.trim());
       if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT) throw new DoorError(400, `Give the message text (up to ${MAX_TEXT} characters)`);
-      return sendMessage(id, name.trim(), text.replace(/\r\n?/g, '\n').trim());
+      return sendMessage(id, name.trim(), text.replace(/\r\n?/g, '\n').trim(), signal);
     }
     throw new DoorError(404, 'Not found');
   }
@@ -77,7 +77,9 @@ function createClaudeDoor({ file, listTabs, readTab, openChat, sendMessage }) {
       return;
     }
     try {
-      const result = await route(req);
+      const request = new AbortController();
+      res.once('close', () => request.abort());
+      const result = await route(req, request.signal);
       if (result === null) send(res, 404, { error: 'No such tab' });
       else send(res, 200, result);
     } catch (error) {
@@ -93,8 +95,13 @@ function createClaudeDoor({ file, listTabs, readTab, openChat, sendMessage }) {
     try {
       await new Promise((resolve, reject) => {
         starting.once('error', reject);
+        starting.once('close', resolve);
         starting.listen(0, '127.0.0.1', resolve);
       });
+      if (server !== starting) {
+        starting.close();
+        return;
+      }
       port = starting.address().port;
       const temp = `${file}.tmp`;
       fs.writeFileSync(temp, JSON.stringify({ port, token, pid: process.pid }), { mode: 0o600 });

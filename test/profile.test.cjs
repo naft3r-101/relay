@@ -35,6 +35,7 @@ function fixture(t) {
   }
   fs.writeFileSync(path.join(legacy, 'Local State'), 'encryption settings');
   fs.writeFileSync(path.join(legacy, 'lockfile'), 'transient');
+  fs.writeFileSync(path.join(legacy, 'ai-door-owner.json'), 'transient');
   return { root, home, legacy };
 }
 
@@ -44,6 +45,7 @@ test('desktop and packaged launches keep the originally seeded profile and both 
   assert.equal(target, path.join(home, '.relay', 'profile'));
   assert.equal(fs.readFileSync(path.join(target, 'Local State'), 'utf8'), 'encryption settings');
   assert.equal(fs.existsSync(path.join(target, 'lockfile')), false);
+  assert.equal(fs.existsSync(path.join(target, 'ai-door-owner.json')), false);
   for (const id of ['personal', 'business']) {
     const marker = path.join('Partitions', 'whatsapp-' + id, 'IndexedDB', 'marker');
     assert.equal(fs.readFileSync(path.join(target, marker), 'utf8'), id);

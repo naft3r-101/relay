@@ -27,12 +27,20 @@ If Electron’s binary is missing after installation, run `node node_modules/ele
 
 The Windows installer defaults to the current user and leaves app data in place when uninstalled. On macOS, set `CSC_NAME` to your signing identity. The default Mac configuration disables notarization.
 
+## Publish a Windows update
+
+1. Set the new stable version in `package.json`, `package-lock.json` and `mcp/server.mjs`. Test the change, then run `npm run dist` on Windows. The command builds locally with publishing disabled.
+2. Run `npm run verify:windows -- dist` to check the installer, its block map, the bundled MCP server and the public GitHub feed. For an offline test of the actual package, set `$env:RELAY_TEST_RELEASE_DIR = (Resolve-Path dist).Path` in PowerShell and run `node --test test/updates.test.cjs`. The test substitutes GitHub responses and intercepts the final installer launch.
+3. Tag the tested public commit with a lowercase `v` followed by the version. Create a draft release in `naft3r-101/relay` and upload the matching `Relay-Setup-<version>.exe`, `Relay-Setup-<version>.exe.blockmap` and `latest.yml`. Keep the filenames unchanged.
+4. Verify the three files and include the setup file’s SHA-256 and signing status in the release notes. Publish the draft as the latest stable release. The [Windows update client](../src/updates.cjs) checks the versioned installer name and verifies the cached file against the downloaded SHA-512 before restart.
+
 ## Verify a change
 
 Run `npm test` for the unit suite. The following tests launch Electron with temporary profiles and offline pages. Screenshots and reports go in the ignored `test-results/` directory.
 
 | Command | Coverage |
 | --- | --- |
+| `npm run test:ai` | Local MCP tools, app permissions, simulated sends, lock and profile isolation |
 | `npm run test:people` | Four-digit entry, separate profiles, locks, restart and session restoration |
 | `npm run test:categories` | Grouping, drag order and the smallest window |
 | `npm run test:workspaces` | App visibility, workspaces, preferences and switching |
