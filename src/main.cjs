@@ -1646,7 +1646,10 @@ async function createWindow() {
   win.on('enter-full-screen', layoutViews);
   win.on('leave-full-screen', layoutViews);
   for (const event of ['focus', 'show', 'restore']) win.on(event, focusLockPage);
-  win.on('focus', markSeen);
+  win.on('focus', () => {
+    markSeen();
+    updates?.onFocus();
+  });
   win.on('blur', () => { void sessionPersistence.flush(); });
   win.on('minimize', () => { if (people.minimize) lockRelay(); else void sessionPersistence.flush(); });
   const saveForWindowsShutdown = () => {

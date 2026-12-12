@@ -53,7 +53,6 @@ test('startup and six-hour checks are silent, never download or install on exit'
   updater.checkForUpdates = async () => ({ isUpdateAvailable: ++count === 2, updateInfo: info });
   updates.start();
   updates.start();
-  t.mock.timers.tick(15000);
   await Promise.resolve();
   assert.equal(count, 1);
   assert.equal(updates.state.phase, 'idle');
@@ -72,6 +71,31 @@ test('startup and six-hour checks are silent, never download or install on exit'
   assert.equal(updater.allowPrerelease, false);
   assert.equal(updater.allowDowngrade, false);
   assert.equal(updater.disableWebInstaller, true);
+});
+
+test('returning to Relay checks again after 15 minutes, with no prompts or duplicate checks', async t => {
+  const { updater, updates, log } = await fixture(t);
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'] });
+  let calls = 0;
+  updater.checkForUpdates = async () => ({ isUpdateAvailable: ++calls === 2, updateInfo: info });
+  updates.onFocus();
+  assert.equal(calls, 0);
+  updates.start();
+  await Promise.resolve();
+  t.mock.timers.tick(15 * 60 * 1000 - 1);
+  updates.onFocus();
+  assert.equal(calls, 1);
+  t.mock.timers.tick(1);
+  updates.onFocus();
+  updates.onFocus();
+  await Promise.resolve();
+  assert.equal(calls, 2);
+  assert.equal(updates.state.phase, 'available');
+  t.mock.timers.tick(15 * 60 * 1000);
+  updates.onFocus();
+  updates.stop();
+  assert.equal(calls, 2);
+  assert.deepEqual(log, []);
 });
 
 test('download and restart each require approval and settings are saved before installation', async t => {
@@ -149,7 +173,7 @@ test('electron-updater accepts the public feed and stages a Windows upgrade offl
     : JSON.stringify({ ...pkg.build.win.publish, updaterCacheDirName: 'fixture' });
   await fs.writeFile(config, meta);
   const updater = new NsisUpdater(null, {
-    version: '2.9.0', isPackaged: true, whenReady: async () => {}, appUpdateConfigPath: config,
+    version: '2.9.1', isPackaged: true, whenReady: async () => {}, appUpdateConfigPath: config,
     baseCachePath: base, userDataPath: base, name: 'Relay'
   });
   updater._testOnlyOptions = { platform: 'win32', isUseDifferentialDownload: false };

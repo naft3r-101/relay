@@ -6,17 +6,19 @@
 
 ## Install
 
-- **Windows x64** — Download the `Relay-Setup-2.9.1.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
+- **Windows x64** — Download the `Relay-Setup-2.9.2.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
 - **Apple silicon** — [Build the disk image](build.md) on a Mac. Open the resulting DMG and drag Relay into Applications. The default build is unnotarized.
 - **From source** — Run `npm ci` and `npm start` in the repository. This uses a separate development profile. You’ll sign in again even if you use the installed app.
 
-The Windows 2.9.1 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.9.1.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
+The Windows 2.9.2 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.9.2.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
 
 ## Updates
 
-Windows versions earlier than **2.9.0** require a one-time manual upgrade with the latest installer. After that, installed Windows copies check GitHub for a newer stable release about 15 seconds after launch and every six hours. Click the version at the bottom right or **More options → Check for updates** to check manually.
+Windows versions earlier than **2.9.0** require a one-time manual upgrade with the latest installer. In **2.9.0** and **2.9.1**, the update notice appears in the bottom right. Starting with **2.9.2**, look for **Update available** beside the workspaces in the title bar.
 
-When **Update available** appears, select it and approve the download. Continue using Relay while it downloads. When you’re ready, save any drafts, select **Restart to update** and confirm. The installer runs and Relay reopens. Choosing **Later** keeps your current version running. Quitting normally won’t install a pending update.
+The installed Windows app checks GitHub for a newer stable release at launch and every six hours. It also checks when you return to Relay if at least 15 minutes have passed since the last check and no update is pending. Click the version at the bottom right or **More options → Check for updates** to check manually.
+
+When **Update available** appears, select it and approve the download. Continue using Relay while it downloads. When you’re ready, save any drafts, select **Restart to update** and confirm. The installer runs and Relay reopens. Choosing **Later** keeps the button visible so you can return to it. Quitting normally won’t install a pending update.
 
 If a check fails, try again later or get the installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). The portable Windows app, macOS disk image and development builds require manual updates.
 

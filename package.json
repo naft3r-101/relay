@@ -1,6 +1,6 @@
 {
   "name": "relay",
-  "version": "2.9.1",
+  "version": "2.9.2",
   "description": "Personal and Business WhatsApp, Messenger, Instagram, LinkedIn, Telegram, Discord, YouTube, Twitch, Kick, Gmail, Yahoo Mail, Outlook and Amazon together in one desktop window.",
   "main": "src/main.cjs",
   "private": true,
@@ -9,6 +9,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/policy.test.cjs test/profile.test.cjs test/people.test.cjs test/claude-door.test.cjs test/ai-access.test.cjs test/updates.test.cjs test/app-bar.test.cjs test/workspaces.test.cjs test/theme-options.test.cjs",
+    "test:updates": "node test/update-notice.cjs",
     "test:ai": "node test/ai.cjs",
     "test:people": "node test/people.cjs",
     "preview:people": "electron test/fixtures/people-main.cjs --people-preview",

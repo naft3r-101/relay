@@ -43,18 +43,28 @@ new ResizeObserver(positionUnderline).observe(tablist);
 
 function renderVersion({ appVersion, update }) {
   const button = $('app-version');
-  const label = 'Relay v' + appVersion;
+  const notice = $('update-notice');
   const phase = update?.phase;
-  const text = {
-    checking: 'Checking…', available: 'Update available', downloading: 'Downloading ' + update?.percent + '%',
+  const version = 'Relay v' + appVersion;
+  const label = {
+    available: 'Update available', downloading: 'Downloading ' + update?.percent + '%',
     ready: 'Restart to update', verifying: 'Verifying…', installing: 'Installing…'
   }[phase];
-  button.textContent = text ? label + ' · ' + text : label;
-  button.disabled = !['idle', 'available', 'ready'].includes(phase);
-  button.title = !update ? '' : phase === 'available' ? 'Download Relay ' + update.version
-    : phase === 'ready' ? 'Restart and install Relay ' + update.version : text || 'Check for updates';
-  if (button.title) button.setAttribute('aria-label', label + ' · ' + button.title);
-  button.classList.toggle('has-update', phase === 'available' || phase === 'ready');
+  const action = phase === 'available' ? 'Download Relay ' + update.version
+    : phase === 'ready' ? 'Restart and install Relay ' + update.version : '';
+  const caption = phase === 'checking' ? version + ' · Checking…' : version;
+  if (button.textContent !== caption) button.textContent = caption;
+  button.disabled = phase !== 'idle' && !action;
+  button.title = action || (phase === 'idle' ? 'Check for updates' : '');
+  button.setAttribute('aria-label', button.title ? version + ' · ' + button.title : caption);
+
+  notice.hidden = !label;
+  if (!label) return;
+  notice.disabled = !action;
+  notice.title = action;
+  notice.classList.toggle('restart', phase === 'ready' || phase === 'installing' || phase === 'verifying');
+  const text = notice.querySelector('span');
+  if (text.textContent !== label) text.textContent = label;
 }
 
 function render(next) {
@@ -589,7 +599,9 @@ $('notifications-page').addEventListener('click', () => run(() => window.duo.edi
 for (const id of ['ai-page', 'ai-indicator']) {
   $(id).addEventListener('click', () => run(() => window.duo.edit(true, 'ai')));
 }
-$('app-version').addEventListener('click', () => run(() => window.duo.update()));
+for (const id of ['app-version', 'update-notice']) {
+  $(id).addEventListener('click', () => run(() => window.duo.update()));
+}
 $('sessions-page').addEventListener('click', () => run(() => window.duo.edit(true, 'sessions')));
 $('allow-notifications').addEventListener('click', () => run(() => window.duo.setNotifications(!state.notifications)));
 $('focus-mode').addEventListener('click', () => run(() => window.duo.toggleFocus()));

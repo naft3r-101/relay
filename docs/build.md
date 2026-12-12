@@ -44,6 +44,7 @@ Run `npm test` for the unit suite. The following tests launch Electron with temp
 | `npm run test:people` | Four-digit entry, separate profiles, locks, restart and session restoration |
 | `npm run test:categories` | Grouping, drag order and the smallest window |
 | `npm run test:workspaces` | App visibility, workspaces, preferences and switching |
+| `npm run test:updates` | Update button layout, deferral, download and restart confirmations in an offline test window |
 | `npm run test:focus` | Muting and restoring tabs and alerts |
 | `npm run test:themes` | Transitions, motion preferences, colors and schedules |
 | `npm run test:amazon` | Store navigation, account isolation and toolbar layout |

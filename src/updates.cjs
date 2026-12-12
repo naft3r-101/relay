@@ -53,7 +53,7 @@ function createUpdates({ updater, publish, notify, confirm, beforeInstall, sessi
   updater.requestHeaders = { 'x-user-staging-id': '00000000-0000-4000-8000-000000000000' };
 
   let state = { phase: 'idle' };
-  let expected, download, first, repeat;
+  let expected, download, lastCheck, repeat;
   let asking = false;
   function change(phase, version, percent) {
     state = { phase, version, percent };
@@ -77,6 +77,7 @@ function createUpdates({ updater, publish, notify, confirm, beforeInstall, sessi
   async function check(epoch) {
     if (asking || !['idle', 'available', 'ready'].includes(state.phase)) return;
     const previous = state;
+    lastCheck = Date.now();
     change('checking');
     try {
       const result = await updater.checkForUpdates();
@@ -137,11 +138,14 @@ function createUpdates({ updater, publish, notify, confirm, beforeInstall, sessi
     act,
     start() {
       if (repeat) return;
-      first = setTimeout(() => void check(), 15000);
       repeat = setInterval(() => void check(), 6 * 60 * 60 * 1000);
+      void check();
+    },
+    onFocus() {
+      // A release may have arrived while Relay was in the tray. Avoid checking on every Alt+Tab.
+      if (repeat && state.phase === 'idle' && Date.now() - lastCheck >= 15 * 60 * 1000) void check();
     },
     stop() {
-      clearTimeout(first);
       clearInterval(repeat);
       repeat = null;
     }

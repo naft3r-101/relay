@@ -10,6 +10,23 @@
   background:color-mix(in srgb,var(--label) 27%,transparent);
 }
 #active-title {width:136px; font-size:12px; font-weight:550; letter-spacing:-.1px}
+/* Leave the native minimize, maximize and close buttons clear. */
+#update-notice {
+  -webkit-app-region: no-drag;
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  flex:none; height:26px; min-width:136px; margin-left:auto; margin-right:132px;
+  padding:0 10px; border:0; border-radius:8px;
+  font-size:12px; font-weight:620; white-space:nowrap;
+  background:var(--control); color:var(--on-control);
+}
+#update-notice svg {width:15px; height:15px; stroke-width:2}
+#update-notice.restart .download-icon, #update-notice:not(.restart) .restart-icon {display:none}
+#update-notice:enabled:hover {background:color-mix(in srgb,var(--control) 88%,var(--ink))}
+#update-notice:focus-visible {outline:2px solid var(--control); outline-offset:2px}
+#update-notice:disabled {opacity:1; cursor:progress}
+@media (max-width:1020px) {
+  .titlebar:has(#update-notice:not([hidden])) #workspaces button {padding-inline:8px}
+}
 .toolbar {
   height:52px; display:flex; align-items:center; justify-content:space-between;
   padding:0 22px 8px; gap:16px;
@@ -134,8 +151,6 @@ main{height:calc(100vh - var(--header-height) - var(--footer-height));margin:0 1
 }
 #app-version:disabled {cursor:default}
 #app-version:enabled:hover {text-decoration:underline; text-underline-offset:3px}
-#app-version.has-update {font-weight:650; color:var(--control,currentColor)}
-.status-right:has(.has-update) #switch-hint {display:none}
 #app-version:empty {display:none}
 .status-right kbd{font:9px "Segoe UI",sans-serif;background:rgba(255,255,255,.7);border:1px solid #d5dce1;border-radius:3px;padding:1px 3px;color:#8f9b8d}.business-active{--accent:#7264b2;--accent-light:#efedfa}.business-active .eyebrow{color:#8d82aa}.business-active .status-dot:not(.error){background:#a59ac4}
 .settings-button{display:grid;place-items:center;width:32px;height:32px;margin-left:-6px;border:0;border-radius:8px;background:transparent;box-shadow:inset 0 0 0 1px rgba(16,24,40,.16);color:#4b5a66;transition:background .15s}.settings-button svg{width:18px;height:18px;stroke-width:1.75}.settings-button:hover,.settings-button[aria-expanded=true]{background:rgba(16,24,40,.07);color:#203f31}.toolbar-actions{margin-left:auto}
