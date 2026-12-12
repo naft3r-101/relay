@@ -37,6 +37,7 @@ const ready = async () => {
   await page.waitForURL('**/index.html');
   await page.waitForFunction(async()=> (await window.duo.getState()).accounts.some(a=>a.ready&&a.id==='personal'));
   await page.waitForSelector('#tab-personal[aria-selected=true]');
+  await page.waitForSelector('#toolbar-lock');
 };
 const settings = async () => {
   await page.click('#edit');
@@ -63,7 +64,7 @@ async function unlock(pin) {
   await page.keyboard.type(pin);
   await ready();
 }
-async function enter(name,pin,old) {
+async function enter(name,pin,old,setupIdle) {
   assert.equal(await page.evaluate(()=>document.activeElement.id), 'person-name');
   await page.keyboard.type(name);
   await page.keyboard.press('Tab');
@@ -75,6 +76,7 @@ async function enter(name,pin,old) {
   await page.keyboard.type(pin);
   assert.equal(await page.evaluate(()=>document.activeElement.id), 'confirm-pin');
   await page.keyboard.type(pin);
+  if(setupIdle) await page.selectOption('#setup-idle-seconds',setupIdle);
   await page.click('#save-profile');
 }
 (async()=>{
@@ -84,9 +86,11 @@ async function enter(name,pin,old) {
   await start();
   await ready();
   await site("localStorage.setItem('person','first')");
-  await settings();
+  await page.click('#toolbar-lock');
+  await page.waitForSelector('#sessions #setup-idle-seconds');
+  assert.equal(await page.inputValue('#setup-idle-seconds'),'300');
   await shot('setup');
-  await enter('Alex','0123');
+  await enter('Alex','0123',undefined,'120');
   await locked();
   await shot('single');
   await page.mouse.click(80, 120); // The lock screen background can take focus on restore.
@@ -112,6 +116,16 @@ async function enter(name,pin,old) {
   console.log('PASS four digits unlock automatically, three digits wait, failed entries clear and refocus');
   assert.equal(await site("localStorage.getItem('person')"),'first');
   console.log('PASS first person keeps the original session, wrong PIN rejected, locked window has zero child views');
+  assert.equal((await state()).sessions.idle,120);
+  await page.click('#toolbar-lock');
+  await locked();
+  await unlock('0123');
+  await settings();
+  assert.equal(await page.inputValue('#idle-seconds'),'120');
+  await page.click('#lock-now');
+  await locked();
+  await unlock('0123');
+  console.log('PASS toolbar opens PIN setup, remembers the chosen timer and locks directly once protected, as does Lock now');
   await settings();
   await page.click('#add-person');
   await shot('add');
@@ -128,10 +142,11 @@ async function enter(name,pin,old) {
   await site("localStorage.setItem('person','second')");
   await page.evaluate(()=>window.duo.setTheme('dark'));
   await settings();
+  assert.equal(await page.inputValue('#idle-seconds'),'300');
   await page.selectOption('#idle-seconds','30');
   await page.waitForFunction(async()=> (await window.duo.getState()).sessions.idle===30);
   await shot('dark');
-  await application.evaluate(()=>{globalThis.testIdle=31;});
+  await application.evaluate(()=>{globalThis.testIdle=30;});
   await locked();
   await shot('locked-dark');
   await application.evaluate(()=>{globalThis.testIdle=0;});
@@ -147,7 +162,7 @@ async function enter(name,pin,old) {
   await unlock('0123');
   assert.equal(await site("localStorage.getItem('person')"),'first');
   assert.equal((await state()).theme,'light');
-  assert.equal((await state()).sessions.idle,300);
+  assert.equal((await state()).sessions.idle,120);
   console.log('PASS two independent profiles, storage, themes and inactivity choices');
   await settings();
   await page.uncheck('#minimize-lock');
@@ -183,6 +198,7 @@ async function enter(name,pin,old) {
   await unlock('4321');
   assert.equal(await site("localStorage.getItem('person')"),'second');
   assert.equal((await state()).theme,'dark');
+  assert.equal((await state()).sessions.idle,30);
   await application.evaluate(({powerMonitor})=>powerMonitor.emit('suspend'));
   await locked();
   await unlock('4321');

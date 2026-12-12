@@ -30,6 +30,10 @@
           </svg>
           <span aria-live="polite"></span>
         </button>
+        <button id="toolbar-lock" aria-label="Set up a PIN">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>
+          <span>Set PIN</span>
+        </button>
       </div>
       <div class="toolbar">
         <div class="tabs" role="tablist" aria-label="Accounts">
@@ -150,10 +154,10 @@
               </div>
               <label class="lock-row">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-                Lock after inactivity
+                Auto-lock when computer is idle
                 <select id="idle-seconds" title="Computer inactivity">
                   <option value="30">30 seconds</option><option value="60">1 minute</option>
-                  <option value="120">2 minutes</option><option value="300">5 minutes</option>
+                  <option value="120">2 minutes</option><option value="300" selected>5 minutes</option>
                   <option value="600">10 minutes</option><option value="900">15 minutes</option>
                   <option value="1800">30 minutes</option><option value="0">Never</option>
                 </select>
@@ -163,6 +167,11 @@
                 Lock when minimized or sent to tray
                 <input type="checkbox" role="switch" id="minimize-lock">
               </label>
+              <div class="lock-row">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="5"/><path d="m12 11 8-8m-4 4 3 3m-1-5 3 3"/></svg>
+                One-time recovery code
+                <button class="people-action" id="issue-recovery">Create code</button>
+              </div>
               <div class="lock-note">
                 <p>Relay always locks on startup, sleep and screen lock.</p>
                 <button id="disable-pin" class="people-action">Turn off PIN</button>
@@ -180,6 +189,10 @@
                 <label>New PIN<input id="new-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="4 digits"></label>
                 <label>Confirm PIN<input id="confirm-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="Repeat PIN"></label>
               </div>
+              <label class="lock-row" id="setup-timer">
+                Auto-lock when computer is idle
+                <select id="setup-idle-seconds"></select>
+              </label>
               <div class="people-buttons">
                 <button type="button" class="people-action" id="cancel-profile">Cancel</button>
                 <button type="submit" class="people-action primary" id="save-profile">Set PIN &amp; lock</button>
@@ -187,9 +200,16 @@
               <details id="pin-help">
                 <summary>How it works</summary>
                 <p id="pin-detail"></p>
-                <p>A PIN locks Relay. It doesn’t encrypt your local files. Relay can’t recover a forgotten PIN.</p>
+                <p>A PIN locks Relay. It doesn’t encrypt your local files. After unlocking, create a recovery code in Sessions in case you forget your PIN.</p>
               </details>
             </form>
+            <div id="recovery-result" hidden>
+              <h2>Save your recovery code</h2>
+              <p>This code can reset your PIN once. Store it in a password manager. Anyone with it can reset your PIN.</p>
+              <input id="recovery-code" aria-label="One-time recovery code" readonly spellcheck="false" autocomplete="off">
+              <p>Relay won’t show this code again.</p>
+              <button class="people-action" id="recovery-done">I’ve saved it</button>
+            </div>
             <p id="profile-error" role="alert" hidden></p>
           </section>
           <section class="editor" id="editor" aria-labelledby="editor-title" hidden>

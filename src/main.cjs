@@ -1565,12 +1565,17 @@ async function openSession() {
 
 async function profileAction(action, data) {
   const epoch = sessionEpoch;
-  if (action === 'unlock') await draining;
+  if (action === 'unlock' || action === 'recover') await draining;
   if (epoch !== sessionEpoch) return 'Session changed.';
-  let error;
-  try { error = await people.request(action, data); }
+  let result;
+  try { result = await people.request(action, data); }
   catch { return 'Could not save your profile. Please try again.'; }
-  if (error) return error;
+  if (epoch !== sessionEpoch) return 'Session changed.';
+  if (typeof result === 'string' || action === 'recover') return result;
+  if (action === 'issueRecovery') {
+    publish(); // Publish only the enabled flag. The code goes to the requester once.
+    return result;
+  }
   if (action === 'unlock') {
     readSettings();
     refreshTheme(true);
@@ -1724,6 +1729,7 @@ function registerIPC() {
   }
   handle('duo:people', () => ({ people: people.list(), preferred: preferredPerson }), true);
   handle('duo:unlock', data => profileAction('unlock', data), true);
+  handle('duo:recover', data => profileAction('recover', data), true);
   handle('duo:profile', profileAction);
   handle('duo:lock', lockRelay);
   handle('duo:state', getState);

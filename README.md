@@ -32,13 +32,13 @@ Each person gets a profile with separate logins, settings and a four-digit PIN. 
   <a href="docs/images/sessions.png"><img src="docs/images/sessions.png" width="49%" alt="Dark mode Sessions settings with separate profiles and automatic locking."></a>
 </p>
 
-Press **Ctrl+Shift+L** on Windows or **⌘⇧L** on Mac to lock immediately. Start typing as soon as the lock screen appears. Relay checks the PIN on the fourth digit. It also locks after five minutes of computer inactivity by default.
+Click **Lock** in the title bar or press **Ctrl+Shift+L** on Windows or **⌘⇧L** on Mac to lock immediately. Start typing as soon as the lock screen appears. Relay checks the PIN on the fourth digit. It also locks after five minutes of computer inactivity by default. Change the timer in **Settings → Sessions** and [save a one-time recovery code](docs/guide.md#if-you-forget-your-pin) for each profile.
 
 Locking closes app pages, so save drafts first. The PIN controls access inside Relay. [See what stays on your computer](docs/privacy.md).
 
 ## Quick start
 
-**Windows x64** · [Download Relay Setup 2.9.2](https://github.com/naft3r-101/relay/releases/download/v2.9.2/Relay-Setup-2.9.2.exe) or see the [latest release](https://github.com/naft3r-101/relay/releases/latest). Quit Relay from the tray before upgrading from 2.8.0 or earlier. The installer is unsigned, so Windows may show an unknown publisher warning. Check the SHA-256 in the release notes.
+**Windows x64** · [Download Relay Setup 2.9.3](https://github.com/naft3r-101/relay/releases/download/v2.9.3/Relay-Setup-2.9.3.exe) or see the [latest release](https://github.com/naft3r-101/relay/releases/latest). Quit Relay from the tray before upgrading from 2.8.0 or earlier. The installer is unsigned, so Windows may show an unknown publisher warning. Check the SHA-256 in the release notes.
 
 The installed app shows **Update available** beside the workspaces when a newer version is ready. Click the version in the bottom right to check manually. You decide when to download and restart. [How updates work](docs/guide.md#updates)
 

@@ -56,10 +56,11 @@ test('an older PIN works until its owner replaces it with four digits', async t 
   assert.equal(await restart.request('unlock', auth), undefined);
 });
 
-test('lock cancels a pending unlock, and the failed PIN delay persists across restarts', async t => {
+test('locking cancels a pending unlock, and the PIN cooldown survives restart but allows recovery', async t => {
   const root = fixture(t);
   const people = createPeople(root);
   await people.request('setup', first);
+  const { code } = await people.request('issueRecovery', { pin: auth.pin });
   people.lock();
   const attempt = people.request('unlock', auth);
   people.lock();
@@ -70,6 +71,49 @@ test('lock cancels a pending unlock, and the failed PIN delay persists across re
   const restart = createPeople(root);
   assert.match(await restart.request('unlock', auth), /seconds/);
   assert.ok(restart.locked);
+  assert.equal(await restart.request('recover', { id: auth.id, code, next: '9023', confirm: '9023' }), undefined);
+  assert.ok(restart.locked);
+  assert.equal(await restart.request('unlock', { id: auth.id, pin: '9023' }), undefined);
+});
+
+test('recovery codes are private, profile-specific and single-use across restarts', async t => {
+  const root = fixture(t);
+  const people = createPeople(root);
+  await people.request('setup', first);
+  assert.equal(typeof await people.request('issueRecovery', { pin: '0000' }), 'string');
+  assert.equal(people.options().hasRecovery, false);
+  const { code: previous } = await people.request('issueRecovery', { pin: auth.pin });
+  const { code } = await people.request('issueRecovery', { pin: auth.pin });
+  assert.match(previous, /^(?:[A-F0-9]{4}-){7}[A-F0-9]{4}$/);
+  assert.match(code, /^(?:[A-F0-9]{4}-){7}[A-F0-9]{4}$/);
+  assert.notEqual(previous, code);
+  assert.equal(people.options().hasRecovery, true);
+  const stored = fs.readFileSync(path.join(root, 'people.json'), 'utf8');
+  for (const text of [stored, JSON.stringify(people.options())]) {
+    assert.ok(!text.toUpperCase().replace(/[-\s]/g, '').includes(code.replaceAll('-', '')));
+  }
+  await people.request('add', { name: 'Jamie', pin: auth.pin, next: '2345', confirm: '2345' });
+  const reset = { id: auth.id, code, next: '4061', confirm: '4061' };
+  assert.equal(typeof await people.request('recover', reset), 'string');
+  people.lock();
+  assert.equal(typeof await people.request('issueRecovery', { pin: auth.pin }), 'string');
+  for (const invalid of [{ id: people.list()[1].id }, { code: previous }, { confirm: '0123' }, { next: '123', confirm: '123' }]) {
+    assert.equal(typeof await people.request('recover', { ...reset, ...invalid }), 'string');
+    assert.ok(people.locked);
+  }
+  const pending = people.request('recover', reset);
+  people.lock();
+  assert.equal(typeof await pending, 'string');
+  assert.ok(people.locked);
+  const formatted = ' ' + code.toLowerCase().replace('-', ' ') + '\n';
+  assert.equal(await people.request('recover', { ...reset, code: formatted }), undefined);
+  assert.ok(people.locked);
+  const restart = createPeople(root);
+  assert.equal(typeof await restart.request('recover', reset), 'string');
+  assert.ok(await restart.request('unlock', auth));
+  assert.equal(await restart.request('unlock', { id: auth.id, pin: reset.next }), undefined);
+  assert.equal(restart.options().hasRecovery, false);
+  assert.equal(restart.folder, root);
 });
 
 test('PIN changes and disabling require the current PIN, sharing requires all profiles to stay locked', async t => {
@@ -78,8 +122,12 @@ test('PIN changes and disabling require the current PIN, sharing requires all pr
   await people.request('setup', first);
   const change = { name: 'Alex', next: '8008', confirm: '8008' };
   assert.ok(await people.request('change', { ...change, pin: '0000' }));
+  const { code } = await people.request('issueRecovery', { pin: auth.pin });
+  assert.equal(people.options().hasRecovery, true);
   assert.equal(await people.request('change', { ...change, pin: auth.pin }), undefined);
+  assert.equal(people.options().hasRecovery, false);
   people.lock();
+  assert.equal(typeof await people.request('recover', { id: auth.id, code, next: first.next, confirm: first.next }), 'string');
   assert.ok(await people.request('unlock', auth));
   assert.equal(await people.request('unlock', { ...auth, pin: change.next }), undefined);
   assert.ok(await people.request('disable', auth));

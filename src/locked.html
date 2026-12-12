@@ -16,7 +16,7 @@
   </svg>
   <main aria-label="Relay is locked">
     <div id="choices" role="group" aria-label="Choose a profile"></div>
-    <form autocomplete="off">
+    <form id="unlock-form" autocomplete="off">
       <label class="pin-entry">
         <span class="pin-caption">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
@@ -28,6 +28,24 @@
       <button id="unlock" type="submit" hidden>Unlock</button>
       <button id="legacy-pin" type="button" hidden>Use a longer PIN</button>
       <p id="unlock-error" role="alert"></p>
+      <p id="reset-success" role="status" hidden>PIN changed. Enter your new PIN, then create a new recovery code in Sessions.</p>
+      <button id="forgot-pin" type="button">Forgot PIN?</button>
+    </form>
+    <form id="reset-form" aria-labelledby="reset-heading" autocomplete="off" hidden>
+      <h2 id="reset-heading">Reset your PIN</h2>
+      <p>Use the one-time code you saved in Settings → Sessions. Without a saved code, you’ll need your PIN.</p>
+      <label>Recovery code
+        <input type="password" id="reset-code" autocomplete="off" spellcheck="false" maxlength="100" required>
+      </label>
+      <div class="profile-fields">
+        <label>New PIN<input type="password" id="reset-pin" inputmode="numeric" autocomplete="new-password" maxlength="4" placeholder="4 digits" required></label>
+        <label>Confirm PIN<input type="password" id="reset-confirm" inputmode="numeric" autocomplete="new-password" maxlength="4" placeholder="Repeat PIN" required></label>
+      </div>
+      <p id="reset-error" role="alert"></p>
+      <div class="people-buttons">
+        <button type="button" id="reset-cancel">Cancel</button>
+        <button type="submit" id="reset-submit">Reset PIN</button>
+      </div>
     </form>
   </main>
   <script src="locked.js"></script>

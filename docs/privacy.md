@@ -11,7 +11,8 @@ A profile has its own sign-ins, workspaces and preferences. Workspaces within th
 - Relay stores a random salt and an scrypt hash for each PIN in `people.json`. The main process checks the PIN. Five incorrect attempts trigger a 30-second delay. Further incorrect attempts increase the wait up to 15 minutes.
 - Locking removes the account views, clears the unread total and closes docked Chrome windows. Save drafts first. The lock screen displays profile names and portraits.
 - A PIN gates the Relay interface. It does **not** encrypt local files, revoke existing sessions, lock external browsers or protect downloads. Someone using the same operating system account may be able to read or alter the profile. Use separate operating system accounts for stronger separation.
-- Relay has no PIN recovery service. You can change your own PIN in **Settings → Sessions** with the current PIN.
+- Each profile can create a one-time recovery code under **Settings → Sessions** after entering its current PIN. Relay generates 128 random bits locally, displays the code once and saves only a profile-specific SHA-256 hash and retry information in `people.json`. Recovery attempts have their own delay. Relay sends no code to a recovery service.
+- Anyone with your recovery code can choose a new PIN. Store it separately in a password manager. Using or replacing the code or changing the PIN cancels that code. If you forget your PIN without a saved code, there’s no reset. [Recovery steps](guide.md#if-you-forget-your-pin)
 
 On Windows, the installed app normally uses your Chrome profile for Gmail and YouTube. Enabling PINs gives each Relay profile a separate Chrome folder. On Mac, Gmail and YouTube open in external Chrome windows outside the Relay lock.
 
@@ -50,7 +51,7 @@ The [packaged app configuration](../package.json) enables cookie encryption and 
 
 The installed Windows app checks [Relay’s public GitHub Releases](https://github.com/naft3r-101/relay/releases) at startup and every six hours, including when running in the tray. When you return to Relay, it also checks if at least 15 minutes have passed since the last check and no update is pending. You can also check manually. GitHub receives normal network information such as the IP address. The updater stores a random identifier in `.updaterId` locally. Relay sends the same fixed staging header for everyone. Update requests do not include your chats, cookies from connected apps, PINs or AI connection tokens.
 
-Relay downloads an installer only after approval. It stores the file in the local updater cache, checks its SHA-512 against the published metadata and asks again before restarting. Versions 2.9.0 through 2.9.2 are unsigned. The integrity check relies on the security of the public GitHub repository and the release files.
+Relay downloads an installer only after approval. It stores the file in the local updater cache, checks its SHA-512 against the published metadata and asks again before restarting. Versions 2.9.0 through 2.9.3 are unsigned. The integrity check relies on the security of the public GitHub repository and the release files.
 
 ## Local integration
 

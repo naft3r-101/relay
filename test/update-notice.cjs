@@ -39,9 +39,10 @@ test('the update notice survives Later and requires confirmation to download and
     assert.ok(await notice.evaluate(button => {
       const box = selector => document.querySelector(selector).getBoundingClientRect();
       const rect = button.getBoundingClientRect();
+      const lock = box('#toolbar-lock');
       const controls = navigator.windowControlsOverlay?.getTitlebarAreaRect();
       const right = controls?.width ? controls.right : innerWidth - 138;
-      return rect.top >= 0 && rect.bottom <= box('.toolbar').top && rect.right <= right &&
+      return rect.top >= 0 && rect.bottom <= box('.toolbar').top && rect.right < lock.left && lock.right <= right &&
         rect.left >= box('#workspaces').right && button.scrollWidth <= button.clientWidth;
     }), 'Notice fits between workspaces and native window controls');
   }

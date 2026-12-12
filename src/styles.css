@@ -14,7 +14,7 @@
 #update-notice {
   -webkit-app-region: no-drag;
   display:inline-flex; align-items:center; justify-content:center; gap:6px;
-  flex:none; height:26px; min-width:136px; margin-left:auto; margin-right:132px;
+  flex:none; height:26px; min-width:136px; margin-left:auto;
   padding:0 10px; border:0; border-radius:8px;
   font-size:12px; font-weight:620; white-space:nowrap;
   background:var(--control); color:var(--on-control);
@@ -24,8 +24,26 @@
 #update-notice:enabled:hover {background:color-mix(in srgb,var(--control) 88%,var(--ink))}
 #update-notice:focus-visible {outline:2px solid var(--control); outline-offset:2px}
 #update-notice:disabled {opacity:1; cursor:progress}
-@media (max-width:1020px) {
+#toolbar-lock {
+  -webkit-app-region:no-drag;
+  display:inline-flex; align-items:center; justify-content:center; gap:5px; flex:none;
+  margin-left:auto; margin-right:132px; height:26px; padding:0 10px;
+  font-size:12px; font-weight:600; white-space:nowrap; color:var(--ink);
+  background:color-mix(in srgb,var(--surface) 65%,var(--frame));
+  border:1px solid color-mix(in srgb,var(--ink) 16%,transparent); border-radius:8px;
+}
+#toolbar-lock svg {width:15px; height:15px; stroke-width:1.9}
+#toolbar-lock:hover {border-color:var(--control); color:var(--control)}
+#toolbar-lock:focus-visible {outline:2px solid var(--control); outline-offset:2px}
+.mac #toolbar-lock {margin-right:0}
+#update-notice:not([hidden]) + #toolbar-lock {margin-left:8px}
+@media (max-width:1080px) {
   .titlebar:has(#update-notice:not([hidden])) #workspaces button {padding-inline:8px}
+  #update-notice:not([hidden]) + #toolbar-lock {padding:0 7px}
+  #update-notice:not([hidden]) + #toolbar-lock span {display:none}
+  .titlebar:has(#update-notice:not([hidden])) #active-title {
+    width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
 }
 .toolbar {
   height:52px; display:flex; align-items:center; justify-content:space-between;

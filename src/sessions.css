@@ -59,6 +59,15 @@
 #minimize-lock:checked::before { translate: 16px 0; background: var(--on-control); }
 .lock-note { min-height: 32px; margin-right: -10px; }
 .lock-note p { margin: 0; }
+#issue-recovery { margin: 0 -10px 0 auto; }
+#setup-timer { margin-top: 12px; font-size: 13px; }
+#recovery-result { margin: 50px auto 0; max-width: 414px; text-align: center; }
+#recovery-result p { font-size: 13px; line-height: 1.55; margin: 10px auto; }
+#recovery-code {
+  width: 100%; padding: 14px 8px; margin-top: 10px; border-radius: 10px; border: 1px solid var(--edge);
+  background: var(--wash); color: var(--ink); text-align: center; font: 15px Consolas, monospace;
+}
+#recovery-done { margin-top: 12px; background: var(--ink); color: var(--surface); padding: 0 25px; height: 38px; }
 #disable-pin { color: var(--muted); font-size: 12px; font-weight: 500; }
 #sessions :focus-visible { outline: 2px solid var(--control); outline-offset: 2px; }
 #profile-form { width: 368px; margin: 0 auto; text-align: center; }
@@ -104,6 +113,9 @@
   #form-portrait { width: 54px; margin-bottom: 10px; }
   #people-intro { margin-bottom: 18px; }
   .people-buttons { margin-top: 18px; }
+  #profile-form:has(#setup-timer:not([hidden])) #form-portrait { width: 42px; margin-bottom: 4px; }
+  #setup-timer { min-height: 34px; }
+  #setup-timer:not([hidden]) + .people-buttons { margin: 12px 0 4px; }
 }
 
 /* The lock screen is a separate document with no account content behind it. */
@@ -173,10 +185,25 @@
 #unlock-pin:focus + #pin-dots { color: var(--text); }
 #pin-dots .filled { background: var(--text); border-color: var(--text); }
 #unlock-pin:disabled { cursor: wait; }
-#unlock-error {
-  position: absolute; top: 100%; width: 100%; margin: 12px 0; font-size: 13px;
-  color: light-dark(#ab3832, #ffb4a8);
+#unlock-error, .locked #reset-error { font-size: 13px; color: light-dark(#ab3832, #ffb4a8); margin: 12px 0 0; }
+#unlock-error:empty, #reset-error:empty { display: none; }
+#reset-success { font-size: 13px; margin: 12px auto 0; line-height: 1.5; }
+#forgot-pin { font-size: 13px; color: var(--secondary); margin-top: 14px; padding: 5px 8px; }
+#forgot-pin:hover { text-decoration: underline; color: var(--text); }
+.locked main:has(#reset-form:not([hidden])) #choices { max-height: 152px; margin-bottom: 10px; }
+#reset-form { width: 360px; }
+#reset-form h2 { font-size: 20px; margin: 0; letter-spacing: -.45px; }
+#reset-form p { font-size: 13px; line-height: 1.5; margin: 8px 0 16px; color: var(--secondary); }
+#reset-form label { display: grid; text-align: left; gap: 7px; font-size: 13px; font-weight: 540; }
+#reset-form input {
+  width: 100%; height: 40px; padding: 0 12px; font-weight: 400; letter-spacing: 4px;
+  border: 1px solid color-mix(in srgb, var(--text) 24%, transparent); border-radius: 10px; background: var(--paper);
 }
+#reset-form #reset-code, #reset-form input::placeholder { letter-spacing: normal; }
+#reset-form .people-buttons { margin-top: 17px; }
+#reset-cancel { padding: 0 18px; }
+#reset-submit { flex: 1; color: var(--paper); background: var(--text); font-weight: 600; }
+#reset-form :disabled { opacity: .65; cursor: wait; }
 /* The previous preview also accepted longer PINs. Only those profiles get this option. */
 #legacy-pin { font-size: 12px; color: var(--secondary); margin-top: 12px; }
 #legacy-pin:hover { text-decoration: underline; }

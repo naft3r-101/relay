@@ -6,6 +6,7 @@ if (location.pathname.endsWith('/locked.html')) {
   contextBridge.exposeInMainWorld('gate', Object.freeze({
     list: () => ipcRenderer.invoke('duo:people'),
     unlock: (id, pin) => ipcRenderer.invoke('duo:unlock', { id, pin }),
+    recover: (id, code, next, confirm) => ipcRenderer.invoke('duo:recover', { id, code, next, confirm }),
     onReset: callback => ipcRenderer.on('duo:clear-pin', () => callback())
   }));
 } else {
