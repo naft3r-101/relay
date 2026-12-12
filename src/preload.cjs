@@ -16,6 +16,7 @@ if (location.pathname.endsWith('/locked.html')) {
     lock: id => ipcRenderer.invoke('duo:lock', id),
     platform: process.platform,
     update: () => ipcRenderer.invoke('duo:update'),
+    answerPrompt: (id, accepted) => ipcRenderer.invoke('duo:answer-prompt', id, accepted),
     getState: () => ipcRenderer.invoke('duo:state'),
     switchWorkspace: (id) => ipcRenderer.invoke('duo:workspace', id),
     setNotifications: (enabled, id) => ipcRenderer.invoke('duo:notifications', enabled, id),

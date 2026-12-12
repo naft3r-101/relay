@@ -173,7 +173,7 @@ test('electron-updater accepts the public feed and stages a Windows upgrade offl
     : JSON.stringify({ ...pkg.build.win.publish, updaterCacheDirName: 'fixture' });
   await fs.writeFile(config, meta);
   const updater = new NsisUpdater(null, {
-    version: '2.9.2', isPackaged: true, whenReady: async () => {}, appUpdateConfigPath: config,
+    version: '2.9.3', isPackaged: true, whenReady: async () => {}, appUpdateConfigPath: config,
     baseCachePath: base, userDataPath: base, name: 'Relay'
   });
   updater._testOnlyOptions = { platform: 'win32', isUseDifferentialDownload: false };

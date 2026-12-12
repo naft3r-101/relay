@@ -69,6 +69,7 @@ function renderVersion({ appVersion, update }) {
 
 function render(next) {
   renderVersion(next);
+  renderPrompt(next.prompt);
   if (state && (state.activeWorkspace !== next.activeWorkspace || state.focusMode !== next.focusMode)) {
     hideTip();
     if (drag) {
@@ -576,7 +577,7 @@ for (const button of document.querySelectorAll('.account-tab, .settings-button, 
 }
 window.addEventListener('blur', () => hideTip());
 window.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape') return;
+  if (event.key !== 'Escape' || $('relay-dialog').open) return;
   hideTip();
   if (state?.editing) run(closeSettings);
 });

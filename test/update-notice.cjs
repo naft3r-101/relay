@@ -32,8 +32,8 @@ test('the update notice survives Later and requires confirmation to download and
     win.setSize(960, 680);
   });
   const notice = page.locator('#update-notice');
+  const dialog = page.locator('#relay-dialog');
   const log = () => app.evaluate(() => globalThis.updateLog);
-  const approve = answer => app.evaluate((_, value) => { globalThis.approveUpdate = value; }, answer);
   async function checkNotice(label) {
     await notice.filter({ hasText: label }).waitFor();
     assert.ok(await notice.evaluate(button => {
@@ -49,31 +49,56 @@ test('the update notice survives Later and requires confirmation to download and
 
   await page.waitForFunction(async () => (await window.duo.getState()).update.phase === 'checking');
   assert.ok(await notice.isHidden());
-  await app.evaluate(() => globalThis.offerUpdate());
-  await checkNotice('Update available');
-  await notice.click();
-  await page.click('#edit');
-  await checkNotice('Update available');
-  assert.deepEqual(await log(), ['Download']);
-  await page.mouse.move(2, 2);
-  await page.waitForTimeout(350);
+  const version = await app.evaluate(() => globalThis.offerUpdate());
   const results = path.resolve(__dirname, '../test-results');
   await fs.mkdir(results, { recursive: true });
-  await page.screenshot({ path: path.join(results, 'update-notice.png') });
+  async function screenshot(file) {
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: path.join(results, file + '.png') });
+    if (file.startsWith('prompt-')) await dialog.screenshot({ path: path.join(results, file + '-card.png') });
+  }
+  async function openPrompt(action) {
+    await notice.click();
+    await dialog.waitFor();
+    assert.ok(await dialog.evaluate(el => el.matches(':modal')));
+    assert.ok((await dialog.locator('#dialog-title').innerText()).includes(version));
+    assert.match(await dialog.locator('#dialog-accept').innerText(), action);
+    assert.match(await dialog.locator('#dialog-cancel').innerText(), /Later/i);
+  }
+  async function dismiss(selector) {
+    if (selector) await dialog.locator(selector).click();
+    else await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+  }
+
+  await checkNotice('Update available');
+  await openPrompt(/Download/i);
+  assert.match(await dialog.innerText(), /119\s*MB/i);
+  await screenshot('prompt-update');
+  await dismiss();
+  await openPrompt(/Download/i);
+  await dismiss('#dialog-cancel');
+  await page.click('#edit');
+  await checkNotice('Update available');
+  assert.deepEqual(await log(), []);
+  await screenshot('update-notice');
   await page.locator('.app-header').screenshot({ path: path.join(results, 'update-header.png') });
-  await approve(true);
-  await notice.click();
+  await openPrompt(/Download/i);
+  await dialog.locator('#dialog-accept').click();
   await checkNotice('Restart to update');
   await page.evaluate(() => window.duo.setTheme('dark'));
-  await page.mouse.move(2, 2);
-  await page.waitForTimeout(350);
-  await page.screenshot({ path: path.join(results, 'update-ready.png') });
-  await approve(false);
-  await notice.click();
+  await screenshot('update-ready');
+  await openPrompt(/Restart/i);
+  await screenshot('prompt-restart');
+  await dismiss('#dialog-close');
+  await openPrompt(/Restart/i);
+  await dismiss('#dialog-cancel');
   await checkNotice('Restart to update');
-  assert.deepEqual(await log(), ['Download', 'Download', 'download', 'Restart and update']);
-  await approve(true);
-  await notice.click();
-  await page.waitForFunction(async () => (await window.duo.getState()).update.phase === 'installing');
-  assert.deepEqual((await log()).slice(-2), ['Restart and update', [true, true]]);
+  assert.deepEqual(await log(), ['download']);
+  await openPrompt(/Restart/i);
+  await dialog.locator('#dialog-accept').click();
+  await checkNotice('Installing');
+  assert.equal((await page.evaluate(() => window.duo.getState())).update.phase, 'installing');
+  assert.deepEqual(await log(), ['download', [true, true]]);
 });

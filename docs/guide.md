@@ -6,11 +6,11 @@
 
 ## Install
 
-- **Windows x64** — Download the `Relay-Setup-2.9.3.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
+- **Windows x64** — Download the `Relay-Setup-2.9.4.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
 - **Apple silicon** — [Build the disk image](build.md) on a Mac. Open the resulting DMG and drag Relay into Applications. The default build is unnotarized.
 - **From source** — Run `npm ci` and `npm start` in the repository. This uses a separate development profile. You’ll sign in again even if you use the installed app.
 
-The Windows 2.9.3 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.9.3.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
+The Windows 2.9.4 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.9.4.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
 
 ## Updates
 
@@ -20,9 +20,13 @@ The installed Windows app checks GitHub for a newer stable release at launch and
 
 When **Update available** appears, select it and approve the download. Continue using Relay while it downloads. When you’re ready, save any drafts, select **Restart to update** and confirm. The installer runs and Relay reopens. Choosing **Later** keeps the button visible so you can return to it. Quitting normally won’t install a pending update.
 
+Starting with **2.9.4**, update confirmations appear inside Relay and follow your theme. Press **Esc** or choose **Later** to dismiss them. When upgrading from an earlier version, the existing Windows prompts guide you through that upgrade.
+
 If a check fails, try again later or get the installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). The portable Windows app, macOS disk image and development builds require manual updates.
 
 ## Sign in
+
+Open **Linking help** in the toolbar and expand a topic for setup instructions. In Relay 2.9.4, camera and microphone requests, login resets and AI message confirmations appear inside the app. Check the account and details before approving. **Esc** dismisses the request. Locking Relay cancels pending confirmations.
 
 Open a tab to connect its service. Use the gear to bring back any apps that are missing from your current workspace.
 

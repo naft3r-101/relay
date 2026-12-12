@@ -14,6 +14,7 @@ const { createSessionPersistence } = require('./session-persistence.cjs');
 const { selectProfile } = require('./profile.cjs');
 const ai = require('./ai-access.cjs');
 const { createUpdates, installedUpdater } = require('./updates.cjs');
+const { createPrompts } = require('./prompts.cjs');
 const { createPeople } = require('./people.cjs');
 const { createClaudeDoor, readInPage, openInPage, drawnInPage, focusSearchInPage, composerInPage } = require('./claude-door.cjs');
 const { openInChrome } = require('./chrome-window.cjs');
@@ -138,6 +139,28 @@ let idleTimer;
 let draining = Promise.resolve();
 let sessionEpoch = 0;
 let preferredPerson;
+let restoreSiteFocus = false;
+const prompts = createPrompts(() => {
+  if (!win || win.isDestroyed() || quitting || people.locked) return;
+  if (prompts.current) {
+    const account = accounts.get(activeId);
+    restoreSiteFocus ||= !editing && (account?.view.webContents.isFocused() || !!dockInFront);
+    showTip(null);
+    tipView?.setVisible(false);
+    win.webContents.focus();
+  }
+  layoutViews();
+  publish();
+  if (!prompts.current) {
+    if (restoreSiteFocus && !editing && win.isFocused()) focusSite();
+    restoreSiteFocus = false;
+  }
+});
+
+function ask(content) {
+  if (quitting || !win || win.isDestroyed() || people.locked) return Promise.resolve(false);
+  return prompts.ask(content);
+}
 
 function readSettings() {
   try { settings = people.locked ? {} : JSON.parse(fs.readFileSync(path.join(people.folder, 'settings.json'), 'utf8')); }
@@ -342,6 +365,7 @@ function getState() {
       back: canBrowse(account, -1), forward: canBrowse(account, 1)
     } : null,
     appVersion,
+    prompt: prompts.current,
     update: updates?.state,
     sessions: people.options(),
     ai: {
@@ -461,16 +485,18 @@ function cardBounds() {
 
 function layoutViews() {
   if (!win || win.isDestroyed() || people.locked) return;
+  // Native web views and docked Chrome sit above the shell's HTML top layer.
+  const showSites = !editing && !prompts.current;
   const [width, height] = win.getContentSize();
   const card = cardBounds();
   for (const account of accounts.values()) {
     // A site showing something full screen (a Twitch stream) gets the whole window.
     account.view.setBounds(account.fullScreen ? { x: 0, y: 0, width, height }
       : card);
-    account.view.setVisible(!editing && (account.id === activeId || (account.drawing && onVisibleBar(account.id))) && account.ready && !account.error && !account.docked);
+    account.view.setVisible(showSites && (account.id === activeId || (account.drawing && onVisibleBar(account.id))) && account.ready && !account.error && !account.docked);
   }
   const shown = accounts.get(activeId);
-  const dock = shown && !shown.asleep && !shown.error && !editing && win.isVisible() ? shown.dock : null;
+  const dock = shown && !shown.asleep && !shown.error && showSites && win.isVisible() ? shown.dock : null;
   // First, so a site being hidden can hand it the keyboard.
   dock?.show(card);
   for (const account of accounts.values()) if (account.dock !== dock) account.dock?.hide();
@@ -478,6 +504,7 @@ function layoutViews() {
 
 // Keyboard focus to the open site.
 function focusSite() {
+  if (prompts.current) return;
   const account = accounts.get(activeId);
   if (!account?.ready) return;
   if (account.docked) account.dock.focus();
@@ -509,6 +536,7 @@ function createTipView() {
 }
 
 function showTip(tip) {
+  if (tip && prompts.current) return;
   clearTimeout(tipTimer);
   if (!tipView || tipView.webContents.isDestroyed()) return;
   tipView.webContents.send('duo:tip', tip);
@@ -520,7 +548,7 @@ function showTip(tip) {
 }
 
 function isViewing(account) {
-  return !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.isFocused() && !editing && activeId === account.id;
+  return !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.isFocused() && !editing && !prompts.current && activeId === account.id;
 }
 
 // The user is looking at this tab, so its unread messages need no notification.
@@ -546,7 +574,7 @@ async function openExternalApp({ url, title }) {
 }
 
 function switchAccount(id) {
-  if (people.locked) return;
+  if (people.locked || prompts.current) return;
   const order = tabOrder();
   if (!order.includes(id)) return;
   if (accounts.get(id).external) {
@@ -742,6 +770,7 @@ function browse(offset) {
 }
 
 function reloadAccount() {
+  if (prompts.current) return;
   const account = accounts.get(activeId);
   if (!account) return;
   if (account.docked) {
@@ -790,13 +819,13 @@ function askForMedia(account, types) {
     // A box on a window hidden in the tray can't be seen or answered.
     if (!win.isVisible() || win.isMinimized()) showWindow();
     const media = types.map((type) => (type === 'audio' ? 'microphone' : 'camera')).join(' and ');
-    const { response } = await dialog.showMessageBox(win, {
-      type: 'question', title: 'Relay', message: `Allow ${account.title} to use your ${media}?`,
-      detail: `Calls and voice messages need it. Relay remembers Allow, so ${account.title} won’t ask again. After Don’t allow, reload the tab (${IS_MAC ? '⌘R' : 'Ctrl+R'}) to be asked again.`,
-      buttons: ['Allow', 'Don’t allow'], defaultId: 1, cancelId: 1
+    const allowed = await ask({
+      kind: 'media', title: `Allow ${account.title} to use your ${media}?`,
+      detail: `Relay will remember your permission for this tab. If you decline, reload the tab (${IS_MAC ? '⌘R' : 'Ctrl+R'}) to ask again.`,
+      video: types.includes('video'), accept: 'Allow', cancel: 'Don’t allow'
     });
     if (epoch !== sessionEpoch) return false;
-    if (response === 0) {
+    if (allowed) {
       settings.allowedMedia = { ...settings.allowedMedia, [account.id]: [...new Set([...allowedMedia(account.id), ...types])] };
       queueSave();
       return true;
@@ -1015,13 +1044,11 @@ function adjustZoom(delta) {
   queueSave();
 }
 
-async function showHelp() {
-  await dialog.showMessageBox(win, {
-    type: 'info', title: 'Link your accounts', message: 'One window for all your conversations.',
-    detail: `1. Select the Personal tab.\n2. On your phone, open WhatsApp → Settings (or ⋮) → Linked devices → Link a device.\n3. Scan the QR code shown in the Personal tab.\n4. Switch to Business and repeat from the WhatsApp Business app.\n5. In Messenger and Instagram, log in once with your Facebook or Instagram account.\n6. In LinkedIn, sign in once with your LinkedIn email and password.\n7. In Telegram, scan the QR code from Telegram on your phone: Settings → Devices → Add Device.\n8. In Discord, sign in once with your Discord email and password, or scan its QR code with the Discord app on your phone.\n9. ${IS_MAC ? 'YouTube and Gmail open in their own Chrome windows, signed in as you are in Chrome.' : people.enabled ? 'YouTube and Gmail use a separate Chrome profile for each person. Sign in the first time you open them.' : 'YouTube and Gmail run in your own Chrome, placed inside this window, so you’re signed in here if you are there.'} Twitch and Kick play without an account, and take a username and password.\n10. In Yahoo Mail and Outlook, sign in once with your email and password.\n11. Amazon Shopping keeps its own login. The arrows at the bottom of the window go back and forward.\n\nEvery tab remembers its own login when you reopen Relay or restart your ${IS_MAC ? 'Mac' : 'PC'}.\n\n${IS_MAC
-      ? 'Relay stays in the Dock when you close its window. Locking closes tabs and pauses notifications. Click its Dock icon to reopen it, or press ⌘Q to quit.\n\nShortcuts: ⌘1 to ⌘9 choose a tab · drag a tab to move it · Ctrl+Tab switch · ⌘R reload.'
-      : 'Closing the window keeps Relay in the tray. Locking closes tabs and pauses notifications. To quit, right-click the tray icon and choose Quit.\n\nShortcuts: Ctrl+1 to Ctrl+9 choose a tab · drag a tab to move it · Ctrl+Tab switch · Ctrl+R reload.'}\n\nRelay is an independent wrapper for WhatsApp Web, Messenger, Instagram, LinkedIn, Telegram, Discord, YouTube, Twitch, Kick, Gmail, Yahoo Mail, Outlook and Amazon. Features depend on those websites; desktop calling may not be available.`,
-    buttons: ['Got it']
+function showHelp() {
+  return ask({
+    kind: 'help', title: 'Link your accounts', accept: 'Got it',
+    detail: 'Each tab remembers its own sign-in when you reopen Relay.',
+    shared: people.enabled
   });
 }
 
@@ -1029,14 +1056,14 @@ async function resetAccount() {
   const account = accounts.get(activeId);
   if (!account) return;
   const again = account.kind === 'whatsapp'
-    ? 'You’ll need to scan a QR code again. Your messages on your phone and the other tabs are unaffected. You can also remove this linked device from your phone.'
-    : 'You’ll need to log in again. Your messages and the other tabs are unaffected.';
-  const { response } = await dialog.showMessageBox(win, {
-    type: 'warning', title: `Reset ${account.label} login`, message: `Unlink ${account.label} from this app?`,
-    detail: `This clears the saved ${account.label} session on this computer. ${again}`,
-    buttons: ['Cancel', `Reset ${account.label}`], defaultId: 0, cancelId: 0
+    ? 'Scan a new QR code to sign back in. Your phone messages and other tabs won’t change.'
+    : 'You’ll need to sign back in. Your messages and other tabs won’t change.';
+  const confirmed = await ask({
+    kind: 'reset', title: `Reset your ${account.title} login?`,
+    detail: `This clears the saved login for this tab on this computer. ${again}`,
+    accept: 'Reset login'
   });
-  if (response !== 1 || !win || win.isDestroyed() || accounts.get(account.id) !== account) return;
+  if (!confirmed || !win || win.isDestroyed() || accounts.get(account.id) !== account) return;
   // The next login on this tab is asked again before using the microphone or camera.
   if (settings.allowedMedia) delete settings.allowedMedia[account.id];
   queueSave();
@@ -1134,12 +1161,12 @@ function startAI() {
     try {
       if (action === 'send') {
         if (account.media || account.mail) return { id, sent: false, reason: 'Sending is unavailable in ' + account.title + '.' };
-        const { response } = await dialog.showMessageBox(win, {
-          type: 'question', title: 'Relay · AI access', buttons: ['Cancel', 'Send'], defaultId: 0, cancelId: 0, signal,
-          message: 'Send a message to ' + name + ' on ' + account.title + '?', detail: text
+        const approved = await ask({
+          kind: 'send', accept: 'Send', signal,
+          title: 'Send a message to ' + name + ' on ' + account.title + '?', detail: text
         });
         check();
-        if (response !== 1) return { id, sent: false, reason: 'Send cancelled in Relay.' };
+        if (!approved) return { id, sent: false, reason: 'Send cancelled in Relay.' };
       }
       const result = await drawnForAI(id, () => {
         if (action === 'read') return aiRead(id, check);
@@ -1354,14 +1381,13 @@ function setupUpdates() {
     updater: installedUpdater(app), publish, notify: setStatus,
     session: () => !win || win.isDestroyed() || quitting || people.locked ? null : sessionEpoch,
     async confirm({ restart, version, size }) {
-      const { response } = await dialog.showMessageBox(win, {
-        type: 'question', title: 'Relay updates', defaultId: 0, cancelId: 0,
-        buttons: ['Later', restart ? 'Restart and update' : 'Download'],
-        message: restart ? 'Restart to install Relay ' + version + '?' : 'Download Relay ' + version + '?',
+      return ask({
+        kind: restart ? 'restart' : 'update', size: Math.ceil(size / 1048576),
+        cancel: 'Later', accept: restart ? 'Restart and update' : 'Download',
+        title: restart ? 'Restart to install Relay ' + version + '?' : 'Download Relay ' + version + '?',
         detail: restart ? 'Save your drafts first. Relay will close, install the update and reopen.'
-          : 'The Windows installer is ' + Math.ceil(size / 1048576) + ' MB. You can keep using Relay while it downloads from GitHub.'
+          : 'You can keep using Relay while the update downloads from GitHub.'
       });
-      return response === 1;
     },
     async beforeInstall() {
       // Save before handing off to NSIS. The normal before-quit handler does the final
@@ -1507,6 +1533,8 @@ function lockRelay(requested) {
   preferredPerson = typeof requested === 'string' ? requested : people.id;
   people.lock();
   sessionEpoch++;
+  prompts.cancelAll();
+  restoreSiteFocus = false;
   win.webContents.send('duo:cover');
   clearTimeout(statusTimer);
   clearTimeout(themeTimer);
@@ -1644,7 +1672,8 @@ async function createWindow() {
   win.contentView.on('bounds-changed', layoutViews);
   win.on('move', () => { if (accounts.get(activeId)?.docked) layoutViews(); queueSave(); });
   win.on('show', () => { if (accounts.get(activeId)?.docked) wake(accounts.get(activeId)); layoutViews(); });
-  win.on('hide', layoutViews);
+  win.on('hide', () => { prompts.cancelAll(); layoutViews(); });
+  win.webContents.on('render-process-gone', prompts.cancelAll);
   win.on('restore', layoutViews);
   win.on('maximize', queueSave);
   win.on('unmaximize', queueSave);
@@ -1692,6 +1721,7 @@ async function createWindow() {
     if (tipView && !tipView.webContents.isDestroyed()) tipView.webContents.close();
   });
   win.on('closed', () => {
+    prompts.cancelAll();
     stopAI();
     for (const account of accounts.values()) {
       clearTimeout(account.alertTimer);
@@ -1734,6 +1764,7 @@ function registerIPC() {
   handle('duo:lock', lockRelay);
   handle('duo:state', getState);
   handle('duo:update', () => updates?.act());
+  handle('duo:answer-prompt', prompts.answer);
   handle('duo:workspace', switchWorkspace);
   handle('duo:notifications', setNotifications);
   handle('duo:switch', (id) => { switchAccount(id); return getState(); });
@@ -1783,6 +1814,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('before-quit', (event) => {
     quitting = true;
+    prompts.cancelAll();
     if (exitFlushed) return;
     event.preventDefault();
     if (!quitPending) {

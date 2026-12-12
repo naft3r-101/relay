@@ -133,17 +133,27 @@ function openWhatsAppIcon() {
     .find((contents) => contents.session === session.fromPartition('persist:whatsapp-personal')).loadURL('https://web.whatsapp.com/favicon.ico'));
 }
 // Stand in for the person answering the microphone box, a second later: Allow everywhere but Telegram.
-function answerMediaBoxes() {
-  return application.evaluate(({ BrowserWindow, dialog }) => {
-    globalThis.duoMediaBoxes = [];
-    let open = 0;
-    dialog.showMessageBox = async (_window, options) => {
-      open += 1;
-      globalThis.duoMediaBoxes.push({ message: options.message, visible: BrowserWindow.getAllWindows()[0].isVisible(), stacked: open > 1 });
+async function answerMediaBoxes(page) {
+  await application.evaluate(() => { globalThis.duoMediaBoxes = []; });
+  await page.exposeFunction('recordMediaBox', (box) => application.evaluate(({ BrowserWindow }, box) => {
+    box.visible = box.visible && BrowserWindow.getAllWindows()[0].isVisible();
+    globalThis.duoMediaBoxes.push(box);
+  }, box));
+  await page.locator('#relay-dialog').evaluate((dialog) => {
+    let pending;
+    const observer = new MutationObserver(async () => {
+      if (!dialog.open || dialog.dataset.kind !== 'media') return;
+      const message = dialog.querySelector('#dialog-title').textContent.trim();
+      if (!message || pending === message) return;
+      const stacked = !!pending || document.querySelectorAll('dialog[open]').length > 1;
+      pending = message;
+      await window.recordMediaBox({ message, visible: dialog.checkVisibility(), stacked });
       await new Promise((resolve) => setTimeout(resolve, 1000));
-      open -= 1;
-      return { response: options.message.includes('Telegram') ? 1 : 0 };
-    };
+      if (pending !== message || !dialog.open || dialog.dataset.kind !== 'media') return;
+      pending = null;
+      dialog.querySelector(message.includes('Telegram') ? '#dialog-cancel' : '#dialog-accept').click();
+    });
+    observer.observe(dialog, { attributes: true, attributeFilter: ['open', 'data-kind'], subtree: true, childList: true, characterData: true });
   });
 }
 const mediaBoxes = () => application.evaluate(() => globalThis.duoMediaBoxes.map((box) => box.message));
@@ -556,7 +566,7 @@ function reloadTab(id) {
   });
 
   await check('a call asks for the microphone once per tab, one box at a time, and Allow is remembered', async () => {
-    await answerMediaBoxes();
+    await answerMediaBoxes(page);
     await openWhatsAppIcon();
     await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].hide());
     // A ringing call asks several times at once, here in two tabs, while the window is in the tray.
@@ -645,7 +655,7 @@ function reloadTab(id) {
   });
 
   await check('Allow for the microphone survives a complete app restart', async () => {
-    await answerMediaBoxes();
+    await answerMediaBoxes(page);
     await openWhatsAppIcon();
     assert.equal(await inAccount('personal', MICROPHONE), 'allowed');
     assert.deepEqual(await mediaBoxes(), []);

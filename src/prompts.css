@@ -1,0 +1,119 @@
+/* The sites are native child views. Keep an empty, tinted card behind a
+   prompt when no settings page or placeholder is already there. */
+:root:has(#relay-dialog[open]) #account-panel {
+  background: color-mix(in srgb, var(--frame) 56%, var(--surface));
+}
+:root:has(#relay-dialog[open]) .titlebar { -webkit-app-region: no-drag; }
+#relay-dialog {
+  --tone: var(--control);
+  --on-tone: var(--on-control);
+  --sky: light-dark(#e5f5f2, #162837);
+  --land: light-dark(#338673, #52c6ae);
+  box-sizing: border-box; width: min(448px, 92vw); max-width: none; max-height: 88vh;
+  margin: auto; padding: 0; border: none; border-radius: 22px; overflow: hidden;
+  color: var(--ink); background: var(--surface); font-size: 14px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent),
+    0 22px 70px #091e3030, 0 5px 14px #091e3010;
+  -webkit-app-region: no-drag;
+}
+#relay-dialog[open] { display: flex; flex-direction: column; }
+#relay-dialog::backdrop {
+  background: light-dark(rgb(15 34 45 / .29), rgb(5 10 16 / .60));
+  backdrop-filter: blur(4px);
+}
+#relay-dialog[data-kind="reset"] { --tone: light-dark(#b83734,#ff9f9b); --on-tone: light-dark(#fff,#371715); }
+.has-scene #relay-dialog {
+  --sky: color-mix(in srgb, var(--control) 11%, var(--surface));
+  --land: var(--control);
+}
+#dialog-close {
+  position: absolute; top: 15px; right: 15px; width: 29px; height: 29px; padding: 0;
+  display: grid; place-items: center; border-radius: 50%; border: none;
+  color: var(--muted); background: color-mix(in srgb, var(--surface) 68%, transparent);
+}
+#dialog-close:hover { background: var(--wash); color: var(--ink); }
+#dialog-close svg { width: 17px; height: 17px; stroke-width: 1.9; }
+.dialog-body { padding: 25px 28px 4px; min-height: 0; overflow: auto; scrollbar-width: thin; }
+.dialog-context, .dialog-info {
+  display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600;
+}
+.dialog-context { margin-bottom: 17px; color: var(--tone); }
+.dialog-context svg {
+  box-sizing: content-box; width: 18px; height: 18px; padding: 8px; border-radius: 11px;
+  background: color-mix(in srgb, currentColor 10%, transparent); stroke-width: 1.8;
+}
+#dialog-title {
+  margin: 0; font-weight: 645; font-size: 22px; line-height: 1.24;
+  letter-spacing: -.58px; text-wrap: balance; overflow-wrap: anywhere;
+}
+#dialog-detail, #dialog-help p {
+  margin: 9px 0 0; font-size: 14px; line-height: 1.52;
+  color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty;
+}
+.dialog-info { gap: 6px; color: var(--muted); font-size: 12px; font-weight: 500; margin-top: 15px; }
+.dialog-info svg { width: 15px; height: 15px; fill: currentColor; stroke: none; }
+#dialog-size::before { content: "·"; padding-right: 6px; }
+#relay-dialog[data-kind="send"] #dialog-detail {
+  margin-top: 18px; background: var(--wash); padding: 14px 16px; color: var(--ink);
+  border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+}
+#relay-dialog[data-kind="help"] { width: min(515px, 92vw); }
+#dialog-help { margin-top: 20px; }
+#dialog-help details { border-top: 1px solid var(--edge); }
+#dialog-help summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 12px 2px; cursor: pointer; font-weight: 590; list-style: none;
+}
+#dialog-help summary::after {
+  content: ""; width: 6px; height: 6px; margin: 0 4px 3px 0; rotate: 45deg;
+  border: solid var(--muted); border-width: 0 1.5px 1.5px 0;
+}
+#dialog-help details[open] summary::after { rotate: 225deg; margin-bottom: -3px; }
+#dialog-help details[open] summary { color: var(--control); }
+#dialog-help p { font-size: 13px; margin: 0 2px 15px; }
+#dialog-help > p { font-size: 12px; margin: 6px 2px 0; }
+.dialog-actions {
+  display: flex; align-items: center; justify-content: flex-end; gap: 10px;
+  padding: 22px 28px 25px; flex-shrink: 0;
+}
+.dialog-actions button {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  height: 39px; padding: 0 18px; min-width: 90px; border: none; border-radius: 11px;
+  font-size: 13px; font-weight: 620; letter-spacing: -.05px;
+}
+.dialog-actions svg { width: 16px; height: 16px; stroke-width: 2; }
+#dialog-cancel { background: var(--wash); color: var(--ink); }
+#dialog-cancel:hover { background: color-mix(in srgb, var(--ink) 7%, var(--wash)); }
+#dialog-accept { background: var(--tone); color: var(--on-tone); }
+#dialog-accept:hover { background: color-mix(in srgb, var(--tone) 90%, var(--ink)); }
+#relay-dialog :focus-visible { outline: 2px solid var(--tone); outline-offset: 2px; }
+#dialog-help summary:focus-visible { outline-offset: -2px; border-radius: 5px; }
+
+/* Relay's paper plane and the same layered horizon as the lock screen. */
+.flight {
+  flex: none; height: 132px; background: linear-gradient(155deg, var(--sky), color-mix(in srgb, var(--land) 15%, var(--sky)));
+}
+.flight svg { width: 100%; height: 100%; stroke: none; fill: var(--land); }
+.flight .sun { fill: light-dark(#fff8d9,#d9f4ff); opacity: .88; }
+.flight .far { opacity: .16; }
+.flight .middle { opacity: .26; }
+.flight .near { opacity: .38; }
+.flight .ridge { opacity: .58; }
+.flight .glints { fill: light-dark(#fff,#e9f8ff); }
+.flight .trail {
+  stroke: var(--land); stroke-width: 1.7; stroke-dasharray: 3 5; fill: none; opacity: .88;
+}
+.flight .fold { fill: color-mix(in srgb, var(--land) 78%, #fff); }
+.flight .inside { fill: color-mix(in srgb, var(--land) 57%, #0e2a38); }
+.flight .wing { fill: white; }
+.flight .nose { fill: color-mix(in srgb, var(--land) 33%, #fff); }
+@media (prefers-reduced-motion: no-preference) {
+  .motion #relay-dialog[open] { animation: arrive-dialog .20s cubic-bezier(.2,.78,.26,1); }
+  .motion #relay-dialog::backdrop { animation: dim-dialog .18s ease-out; }
+  .motion .flight .plane { animation: takeoff .32s cubic-bezier(.2,.78,.26,1); }
+  .motion #relay-dialog button { transition: background-color .14s, scale .12s; }
+  .motion #relay-dialog button:active { scale: .97; }
+  @keyframes takeoff { from { translate: -18px 8px; } }
+  @keyframes arrive-dialog { from { opacity: 0; translate: 0 8px; scale: .98; } }
+  @keyframes dim-dialog { from { opacity: 0; } }
+}

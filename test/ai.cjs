@@ -48,7 +48,7 @@ async function start() {
   page = app.windows().find(shell) || await app.waitForEvent('window', shell);
   page.setDefaultTimeout(12000);
   page.on('pageerror', e => errors.push(e.message));
-  await app.evaluate(({ BrowserWindow, clipboard, dialog }) => {
+  await app.evaluate(({ BrowserWindow, clipboard }) => {
     const win = BrowserWindow.getAllWindows()[0];
     if (win.isVisible()) throw Error('Test must stay hidden');
     win.on('show', () => { throw Error('Test became visible'); });
@@ -56,15 +56,18 @@ async function start() {
     win.webContents.beginFrameSubscription(() => {});
     win.setSize(960, 680);
     clipboard.writeText = text => { globalThis.copied = text; };
-    globalThis.prompts = [];
-    dialog.showMessageBox = async (_, { message, detail, defaultId, signal }) => {
-      globalThis.prompts.push([message, detail, defaultId]);
-      if (globalThis.hold) await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
-      return { response: globalThis.approve ? 1 : 0 };
-    };
   });
 }
 const state = () => page.evaluate(() => window.duo.getState());
+async function answerSend(action) {
+  await page.waitForSelector('#relay-dialog[open]');
+  assert.equal(await page.textContent('#dialog-title'), 'Send a message to Sample on Personal WhatsApp?');
+  assert.equal(await page.textContent('#dialog-detail'), 'Test');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'dialog-cancel');
+  if (action === 'cancel') await screenshot('send-prompt');
+  if (action === 'lock') return page.evaluate(() => window.duo.lock());
+  await page.click('#dialog-' + action);
+}
 async function openAI() {
   await page.waitForURL('**/index.html');
   await page.waitForFunction(async () => (await window.duo.getState()).accounts.some(a => a.ready && a.id === 'personal'));
@@ -117,6 +120,11 @@ async function unlock(name, pin) {
   await page.uncheck('#ai-options [value=all]');
   await page.check('#ai-options [value=personal]');
   await screenshot('apps');
+  // Read-only requests must never get as far as asking for permission to send.
+  await page.evaluate(() => {
+    window.promptObserver = new MutationObserver(() => { window.promptOpened = true; });
+    window.promptObserver.observe(document.getElementById('relay-dialog'), { attributeFilter: ['open'] });
+  });
   const listed = await call(args);
   assert.deepEqual(listed.tabs.map(t => t.id), ['personal']);
   assert.match((await call(args, 'read_tab', { tab: 'personal' })).text, /Offline preview/);
@@ -124,14 +132,16 @@ async function unlock(name, pin) {
     assert.match((await call(args, method, { tab, name: 'Sample', text: 'Test' })).error, /allowed apps/);
   }
   assert.match((await call(args, 'read_tab', { tab: 'amazon' })).error, /Unsupported/);
-  assert.deepEqual(await app.evaluate(() => globalThis.prompts), []);
+  assert.equal(await page.evaluate(() => {
+    window.promptObserver.disconnect();
+    return !!window.promptOpened;
+  }), false);
   console.log('PASS MCP handshake, real offline tab read, app filtering and denied read-only actions');
   await page.click('#ai-apps summary');
   await select('full');
   const message = { tab: 'personal', name: 'Sample', text: 'Test' };
-  const cancelled = await call(args, 'send_message', message);
+  const [cancelled] = await Promise.all([call(args, 'send_message', message), answerSend('cancel')]);
   assert.equal(cancelled.sent, false);
-  assert.deepEqual(await app.evaluate(() => globalThis.prompts), [['Send a message to Sample on Personal WhatsApp?', 'Test', 0]]);
   // Give just the offline personal tab a composer with a fake Send button.
   await page.click('#done');
   await page.waitForSelector('#settings', { state: 'hidden' });
@@ -147,8 +157,7 @@ async function unlock(name, pin) {
       };
     })()`);
   });
-  await app.evaluate(() => { globalThis.approve = true; });
-  const approved = await call(args, 'send_message', message);
+  const [approved] = await Promise.all([call(args, 'send_message', message), answerSend('accept')]);
   assert.equal(approved.sent, true, JSON.stringify(approved));
   assert.match(JSON.stringify(approved.open), /Simulated send Test/);
   await page.click('#ai-indicator');
@@ -170,13 +179,9 @@ async function unlock(name, pin) {
   assert.match((await call(args)).error, /unlock/);
   const added = await page.evaluate(() => window.duo.profile('add', { name: 'Jamie', pin: '1234', next: '5678', confirm: '5678' }));
   assert.equal(added, undefined);
-  await app.evaluate(() => { globalThis.hold = true; globalThis.approve = true; });
-  const pending = call(owner.setup.args, 'send_message', message);
-  for (let i = 0; i < 60 && await app.evaluate(() => globalThis.prompts.length < 3); i++) await page.waitForTimeout(100);
-  assert.equal(await app.evaluate(() => globalThis.prompts.length), 3);
-  await page.click('#quick-lock');
+  const [pending] = await Promise.all([call(owner.setup.args, 'send_message', message), answerSend('lock')]);
   await page.waitForURL('**/locked.html');
-  assert.ok((await pending).error);
+  assert.ok(pending.error);
   assert.match((await call(owner.setup.args)).error, /unlock/);
   const guest = await unlock('Jamie', '5678');
   assert.equal(guest.mode, 'off');
