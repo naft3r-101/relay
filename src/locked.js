@@ -8,6 +8,21 @@ const legacy = document.getElementById('legacy-pin');
 const dots = document.querySelectorAll('#pin-dots i');
 let selected;
 
+function focusPin() {
+  if (!selected || input.disabled || document.activeElement === input) return;
+  input.focus({ preventScroll: true });
+  input.setSelectionRange(input.value.length, input.value.length);
+}
+
+window.addEventListener('focus', focusPin);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) focusPin(); });
+// Clicking empty space or tabbing to a profile can move focus off the PIN.
+// Focus before Chromium inserts the digit so the first key counts exactly once.
+document.addEventListener('keydown', event => {
+  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+  if (/^[0-9]$/.test(event.key) || event.key === 'Backspace') focusPin();
+});
+
 function showDigits() {
   dots.forEach((dot, i) => dot.classList.toggle('filled', i < input.value.length));
 }
@@ -22,7 +37,7 @@ function setLongPin(on) {
   input.setAttribute('aria-label', on ? 'Previous PIN' : 'Four-digit PIN');
   legacy.textContent = on ? 'Use four digits' : 'Use a longer PIN';
   submit.hidden = !on;
-  input.focus();
+  focusPin();
 }
 legacy.onclick = () => setLongPin(submit.hidden);
 function select(button) {
@@ -33,7 +48,10 @@ function select(button) {
   legacy.hidden = !button.hasAttribute('data-legacy');
   setLongPin(false);
 }
-window.gate.onReset(reset);
+window.gate.onReset(() => {
+  reset();
+  focusPin();
+});
 window.gate.list().then(({ people, preferred }) => {
   people.forEach(({ id, name, legacy }, index) => {
     const button = document.createElement('button');
@@ -69,7 +87,7 @@ async function unlock() {
   reset();
   error.textContent = message;
   input.disabled = submit.disabled = legacy.disabled = false;
-  input.focus();
+  focusPin();
 }
 input.oninput = () => {
   if (/\D/.test(input.value)) input.value = input.value.replace(/\D/g, '');

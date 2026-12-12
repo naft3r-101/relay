@@ -8,6 +8,9 @@ const renderSessions = (() => {
   for (const input of form.querySelectorAll('input[type=password]')) {
     input.addEventListener('input', () => {
       if (/\D/.test(input.value)) input.value = input.value.replace(/\D/g, '');
+      if (input.value.length !== 4 || input.maxLength !== 4 || el('new-pin-fields').hidden) return;
+      if (input.id === 'current-pin') el('new-pin').focus();
+      if (input.id === 'new-pin') el('confirm-pin').focus();
     });
   }
 
@@ -46,7 +49,7 @@ const renderSessions = (() => {
       'Lock Relay before handing it over. The new person can sign in with their temporary PIN and change it in Sessions. Each person needs a PIN while sharing Relay.';
     if (changing) el('person-name').value = current.name;
     form.hidden = false;
-    if (!setup) el(removing ? 'current-pin' : 'person-name').focus();
+    el(removing || changing ? 'current-pin' : 'person-name').focus();
   }
   const lock = () => window.duo.lock().catch(() => report('Could not lock Relay.'));
   el('lock-now').onclick = el('quick-lock').onclick = lock;
@@ -77,6 +80,7 @@ const renderSessions = (() => {
       if (error) {
         for (const input of form.querySelectorAll('input[type=password]')) input.value = '';
         report(error);
+        el(action === 'setup' ? 'new-pin' : 'current-pin').focus();
       } else if (action === 'change') {
         clearForm();
         showProfiles();

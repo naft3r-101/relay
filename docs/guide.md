@@ -6,15 +6,15 @@
 
 ## Install
 
-- **Windows x64** — Download the `Relay-Setup-2.9.0.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
+- **Windows x64** — Download the `Relay-Setup-2.9.1.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
 - **Apple silicon** — [Build the disk image](build.md) on a Mac. Open the resulting DMG and drag Relay into Applications. The default build is unnotarized.
 - **From source** — Run `npm ci` and `npm start` in the repository. This uses a separate development profile. You’ll sign in again even if you use the installed app.
 
-The Windows 2.9.0 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.9.0.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
+The Windows 2.9.1 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.9.1.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
 
 ## Updates
 
-The first upgrade to **2.9.0** requires the Windows installer. After that, installed Windows copies check GitHub for a newer stable release about 15 seconds after launch and every six hours. Click the version at the bottom right or **More options → Check for updates** to check manually.
+Windows versions earlier than **2.9.0** require a one-time manual upgrade with the latest installer. After that, installed Windows copies check GitHub for a newer stable release about 15 seconds after launch and every six hours. Click the version at the bottom right or **More options → Check for updates** to check manually.
 
 When **Update available** appears, select it and approve the download. Continue using Relay while it downloads. When you’re ready, save any drafts, select **Restart to update** and confirm. The installer runs and Relay reopens. Choosing **Later** keeps your current version running. Quitting normally won’t install a pending update.
 
@@ -40,7 +40,7 @@ Gmail and YouTube normally use your existing Chrome sign-in in the installed Win
 
 ## Sessions and PINs
 
-Open **Settings → Sessions** to set up your name and a four-digit PIN. Relay checks your PIN as soon as you type the fourth digit. Your first profile keeps your existing Relay accounts. After unlocking, choose **Add person** for a separate set of logins, workspaces and settings. Use a different PIN for each person and keep a copy somewhere safe. Relay cannot recover a forgotten PIN.
+Open **Settings → Sessions** to set up your name and a four-digit PIN. When you set or change a PIN, Relay moves to the next PIN field after four digits. On the lock screen, start typing without clicking the dots. The fourth digit submits your PIN automatically. Your first profile keeps your existing Relay accounts. After unlocking, choose **Add person** for a separate set of logins, workspaces and settings. Use a different PIN for each person and keep a copy somewhere safe. Relay cannot recover a forgotten PIN.
 
 Choose **Lock now**, click your name in the footer, or press **Ctrl+Shift+L** (**⌘⇧L** on Mac). Choose a profile and enter its PIN to unlock. The default timer is five minutes of computer inactivity. You can change that timer and whether minimizing or closing to the tray locks Relay. Startup, sleep and screen lock always require the PIN. Locking closes the app pages and stops playback, so save drafts first. Saved sign-ins remain in each profile.
 

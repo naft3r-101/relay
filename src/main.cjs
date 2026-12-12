@@ -1468,6 +1468,14 @@ function paintLockFrame() {
   if (!IS_MAC) win.setTitleBarOverlay({ color, symbolColor: dark ? '#eff1ef' : '#27312e', height: 40 });
 }
 
+// Closing a focused tab can leave the window active with no keyboard target.
+// Only return focus to the lock page when Relay itself is in the foreground.
+function focusLockPage() {
+  if (!people.locked || !win || win.isDestroyed() || !win.isVisible() || win.isMinimized() || !win.isFocused()) return;
+  const page = win.webContents;
+  if (page.getURL() === LOCK_URL && !page.isFocused()) page.focus();
+}
+
 // Locking removes every native surface, including docked Chrome and tooltips.
 // A lock document gets its own IPC allowlist and no account state.
 function showLock() {
@@ -1480,7 +1488,9 @@ function showLock() {
   tray?.setToolTip('Relay · Locked');
   paintLockFrame();
   return win.loadURL(LOCK_URL).then(() => {
-    if (people.locked && win && !win.isDestroyed()) win.webContents.navigationHistory.clear();
+    if (!people.locked || !win || win.isDestroyed()) return;
+    win.webContents.navigationHistory.clear();
+    focusLockPage();
   });
 }
 
@@ -1635,6 +1645,7 @@ async function createWindow() {
   win.on('unmaximize', queueSave);
   win.on('enter-full-screen', layoutViews);
   win.on('leave-full-screen', layoutViews);
+  for (const event of ['focus', 'show', 'restore']) win.on(event, focusLockPage);
   win.on('focus', markSeen);
   win.on('blur', () => { void sessionPersistence.flush(); });
   win.on('minimize', () => { if (people.minimize) lockRelay(); else void sessionPersistence.flush(); });

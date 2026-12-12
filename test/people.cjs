@@ -58,14 +58,23 @@ async function locked() {
   assert.equal(await page.evaluate(()=>typeof window.duo),'undefined');
 }
 async function unlock(pin) {
-  await page.fill('#unlock-pin',pin);
+  await page.waitForSelector('#choices button[aria-pressed=true]');
+  assert.equal(await page.evaluate(()=>document.activeElement.id), 'unlock-pin');
+  await page.keyboard.type(pin);
   await ready();
 }
 async function enter(name,pin,old) {
-  if(old) await page.fill('#current-pin',old);
-  await page.fill('#person-name',name);
-  await page.fill('#new-pin',pin);
-  await page.fill('#confirm-pin',pin);
+  assert.equal(await page.evaluate(()=>document.activeElement.id), 'person-name');
+  await page.keyboard.type(name);
+  await page.keyboard.press('Tab');
+  if(old) {
+    assert.equal(await page.evaluate(()=>document.activeElement.id), 'current-pin');
+    await page.keyboard.type(old);
+  }
+  assert.equal(await page.evaluate(()=>document.activeElement.id), 'new-pin');
+  await page.keyboard.type(pin);
+  assert.equal(await page.evaluate(()=>document.activeElement.id), 'confirm-pin');
+  await page.keyboard.type(pin);
   await page.click('#save-profile');
 }
 (async()=>{
@@ -80,7 +89,16 @@ async function enter(name,pin,old) {
   await enter('Alex','0123');
   await locked();
   await shot('single');
-  await page.keyboard.type('11x1');
+  await page.mouse.click(80, 120); // The lock screen background can take focus on restore.
+  assert.notEqual(await page.evaluate(() => document.activeElement.id), 'unlock-pin');
+  await page.keyboard.press('Control+2');
+  assert.equal(await page.inputValue('#unlock-pin'), '');
+  await page.keyboard.press('1');
+  assert.equal(await page.inputValue('#unlock-pin'), '1', 'the first digit must reach the PIN after a background click');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Numpad1'); // Playwright maps the unshifted numpad key to End.
+  assert.equal(await page.inputValue('#unlock-pin'), '11');
+  await page.keyboard.type('x1');
   assert.equal(await page.inputValue('#unlock-pin'),'111');
   assert.equal(await page.locator('#pin-dots .filled').count(), 3);
   assert.ok(await page.isHidden('#unlock'));
@@ -118,6 +136,12 @@ async function enter(name,pin,old) {
   await shot('locked-dark');
   await application.evaluate(()=>{globalThis.testIdle=0;});
   await page.keyboard.type('43');
+  await page.evaluate(() => {
+    document.getElementById('unlock-pin').blur();
+    window.dispatchEvent(new Event('focus'));
+  });
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'unlock-pin');
+  assert.equal(await page.inputValue('#unlock-pin'), '43');
   await page.click('#choices button[aria-label=Alex]');
   assert.equal(await page.inputValue('#unlock-pin'), '');
   await unlock('0123');
