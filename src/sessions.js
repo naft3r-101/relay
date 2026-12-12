@@ -7,7 +7,11 @@ const renderSessions = (() => {
   const toolbar = el('toolbar-lock');
   const recovery = el('recovery-code');
   let current, profiles, action, hasRecovery, visible = false, signature;
-  for (const option of el('idle-seconds').options) el('setup-idle-seconds').add(option.cloneNode(true));
+  const delays = [
+    ['30', '30 seconds'], ['60', '1 minute'], ['120', '2 minutes'], ['300', '5 minutes'],
+    ['600', '10 minutes'], ['900', '15 minutes'], ['1800', '30 minutes'], ['0', 'Never']
+  ];
+  el('idle-seconds').options = el('setup-idle-seconds').options = delays;
   for (const input of form.querySelectorAll('input[type=password]')) {
     input.addEventListener('input', () => {
       if (/\D/.test(input.value)) input.value = input.value.replace(/\D/g, '');
@@ -17,7 +21,88 @@ const renderSessions = (() => {
     });
   }
 
+  // Only the current PIN is needed for these actions. Keep it in this document
+  // until the person confirms, and never put it in published dialog state.
+  const dialog = el('pin-dialog');
+  const verify = el('verify-pin');
+  const approve = el('pin-submit');
+  const feedback = el('pin-feedback');
+  const dots = dialog.querySelectorAll('.pin-dots i');
+  const scene = el('relay-dialog').querySelector('.flight').cloneNode(true);
+  scene.hidden = false;
+  dialog.prepend(scene);
+  let confirmation;
+
+  function drawPin() {
+    dots.forEach((dot, i) => dot.classList.toggle('filled', i < verify.value.length));
+    approve.disabled = verify.disabled || verify.value.length < 4;
+    feedback.textContent = '';
+  }
+  function closeConfirmation() {
+    confirmation = null;
+    verify.value = '';
+    verify.disabled = el('pin-dismiss').disabled = el('pin-cancel').disabled = false;
+    drawPin();
+    if (dialog.open) dialog.close();
+  }
+  function confirmPin(kind) {
+    if (!current || dialog.open) return;
+    const removing = kind === 'disable';
+    confirmation = { kind };
+    dialog.dataset.kind = removing ? 'reset' : 'recovery';
+    el('pin-title').textContent = removing ? 'Turn off PIN?' : hasRecovery ? 'Replace recovery code?' : 'Create a recovery code';
+    el('pin-detail-text').textContent = removing
+      ? 'Anyone who opens Relay will be able to use your apps. Relay will no longer lock automatically.'
+      : hasRecovery ? 'Your old code will stop working as soon as you create a new one.'
+        : 'Use this one-time code to reset your PIN if you forget it. You’ll only see the code once.';
+    approve.textContent = removing ? 'Turn off PIN' : hasRecovery ? 'Replace code' : 'Create code';
+    verify.maxLength = current.legacy ? 8 : 4;
+    drawPin();
+    dialog.showModal();
+    verify.focus({ preventScroll: true });
+  }
+  dialog.oncancel = event => {
+    event.preventDefault();
+    if (!verify.disabled) closeConfirmation();
+  };
+  el('pin-dismiss').onclick = el('pin-cancel').onclick = closeConfirmation;
+  dialog.onkeydown = event => {
+    if (!event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing &&
+        (/^[0-9]$/.test(event.key) || event.key === 'Backspace')) verify.focus({ preventScroll: true });
+  };
+  verify.oninput = () => {
+    verify.value = verify.value.replace(/\D/g, '');
+    drawPin();
+  };
+  el('pin-actions').onsubmit = async event => {
+    event.preventDefault();
+    if (!confirmation || approve.disabled) return;
+    const pending = confirmation;
+    approve.disabled = verify.disabled = el('pin-dismiss').disabled = el('pin-cancel').disabled = true;
+    let result;
+    try { result = await window.duo.profile(pending.kind, { pin: verify.value }); }
+    catch { result = 'Could not verify your PIN. Try again.'; }
+    if (pending !== confirmation) return;
+    if (typeof result === 'string') {
+      verify.disabled = el('pin-dismiss').disabled = el('pin-cancel').disabled = false;
+      verify.value = '';
+      drawPin();
+      feedback.textContent = result;
+      verify.focus();
+      return;
+    }
+    closeConfirmation();
+    if (pending.kind === 'issueRecovery' && result?.code) {
+      el('session-panel').hidden = true;
+      el('recovery-result').hidden = false;
+      recovery.value = result.code;
+      recovery.focus();
+      recovery.select();
+    }
+  };
+
   function clearForm() {
+    if (confirmation) closeConfirmation();
     form.reset();
     recovery.value = '';
     el('recovery-result').hidden = true;
@@ -34,41 +119,30 @@ const renderSessions = (() => {
     clearForm();
     action = mode;
     const setup = action === 'setup';
-    const removing = action === 'disable';
+    if (setup) el('setup-idle-seconds').value = '300';
     const changing = action === 'change';
-    const issuing = action === 'issueRecovery';
     el('form-portrait').dataset.color = (setup || action === 'add' ? profiles.length : profiles.indexOf(current)) % 4;
-    el('people-heading').textContent = setup ? 'Create your profile' : changing ? 'Edit profile' : removing ? 'Turn off PIN?' : 'Add a person';
+    el('people-heading').textContent = setup ? 'Create your profile' : changing ? 'Edit profile' : 'Add a person';
     el('people-intro').textContent = setup ? 'Locking closes tabs. Save any drafts first.'
-      : changing ? 'Enter your current PIN to save changes.' : removing ? 'Relay will open without a PIN and stop locking automatically.' : 'Choose a temporary PIN for their separate profile.';
+      : changing ? 'Enter your current PIN to save changes.' : 'Choose a temporary PIN for their separate profile.';
     el('session-panel').hidden = true;
-    el('person-name-label').hidden = removing || issuing;
     el('current-pin-label').hidden = setup;
     el('current-pin').maxLength = current?.legacy ? 8 : 4;
-    el('new-pin-fields').hidden = removing || issuing;
     el('setup-timer').hidden = !setup;
     el('cancel-profile').hidden = setup;
-    el('save-profile').textContent = setup ? 'Set PIN & lock' : removing ? 'Turn off PIN' : changing ? 'Save changes' : 'Create profile';
-    el('pin-help').hidden = removing || issuing;
-    if (issuing) {
-      el('people-heading').textContent = hasRecovery ? 'Replace recovery code?' : 'Create a recovery code';
-      el('people-intro').textContent = hasRecovery ? 'Your old code will stop working immediately.'
-        : 'Enter your PIN to create a one-time code for this profile.';
-      el('save-profile').textContent = hasRecovery ? 'Replace code' : 'Create code';
-    }
+    el('save-profile').textContent = setup ? 'Set PIN & lock' : changing ? 'Save changes' : 'Create profile';
     if (changing && hasRecovery) el('people-intro').textContent = 'Changing your PIN also cancels your recovery code.';
-    el('pin-detail').textContent = removing ? 'You can set up a PIN again here at any time.' :
-      setup ? 'Your Relay logins stay with you. Gmail and YouTube use a separate Chrome profile on Windows. AI access starts off for each PIN profile.' :
+    el('pin-detail').textContent = setup ? 'Your Relay logins stay with you. Gmail and YouTube use a separate Chrome profile on Windows. AI access starts off for each PIN profile.' :
       changing ? 'Choose four digits that other people won’t guess. Your accounts and settings stay the same.' :
       'Lock Relay before handing it over. The new person can sign in with their temporary PIN and change it in Sessions. Each person needs a PIN while sharing Relay.';
     if (changing) el('person-name').value = current.name;
     form.hidden = false;
-    el(removing || changing || issuing ? 'current-pin' : 'person-name').focus();
+    el(changing ? 'current-pin' : 'person-name').focus();
   }
   const lock = () => window.duo.lock().catch(() => report('Could not lock Relay.'));
   el('lock-now').onclick = el('quick-lock').onclick = lock;
   toolbar.onclick = () => current ? lock() : window.duo.edit(true, 'sessions');
-  el('issue-recovery').onclick = () => edit('issueRecovery');
+  el('issue-recovery').onclick = () => confirmPin('issueRecovery');
   recovery.onclick = () => recovery.select();
   el('recovery-done').onclick = () => {
     clearForm();
@@ -76,7 +150,7 @@ const renderSessions = (() => {
     el('issue-recovery').focus();
   };
   el('add-person').onclick = () => edit('add');
-  el('disable-pin').onclick = () => edit('disable');
+  el('disable-pin').onclick = () => confirmPin('disable');
   el('cancel-profile').onclick = () => { clearForm(); showProfiles(); };
   function showProfiles() {
     if (!current) return edit('setup');
@@ -102,13 +176,7 @@ const renderSessions = (() => {
     try {
       const result = await window.duo.profile(action, data);
       if (!visible || action !== submitted) return;
-      if (action === 'issueRecovery' && result?.code) {
-        clearForm();
-        el('recovery-result').hidden = false;
-        recovery.value = result.code;
-        recovery.focus();
-        recovery.select();
-      } else if (result) {
+      if (result) {
         for (const input of form.querySelectorAll('input[type=password]')) input.value = '';
         report(result);
         el(action === 'setup' ? 'new-pin' : 'current-pin').focus();
@@ -121,6 +189,7 @@ const renderSessions = (() => {
   };
 
   return state => {
+    if (confirmation && state.prompt) closeConfirmation();
     const data = state.sessions;
     const previous = visible;
     visible = state.editing && state.settingsPage === 'sessions';

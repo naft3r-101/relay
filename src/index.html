@@ -132,11 +132,7 @@
             </details>
             <div class="ai-row">
               <h2>Connect an assistant</h2>
-              <select id="ai-client" aria-label="Setup instructions for">
-                <option value="desktop">ChatGPT desktop</option>
-                <option value="codex">Codex CLI</option>
-                <option value="claude">Claude Code</option>
-              </select>
+              <relay-picker id="ai-client" label="Setup instructions for"></relay-picker>
             </div>
             <p id="ai-how"></p>
             <div id="ai-commands"></div>
@@ -157,12 +153,7 @@
               <label class="lock-row">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
                 Auto-lock when computer is idle
-                <select id="idle-seconds" title="Computer inactivity">
-                  <option value="30">30 seconds</option><option value="60">1 minute</option>
-                  <option value="120">2 minutes</option><option value="300" selected>5 minutes</option>
-                  <option value="600">10 minutes</option><option value="900">15 minutes</option>
-                  <option value="1800">30 minutes</option><option value="0">Never</option>
-                </select>
+                <relay-picker id="idle-seconds" label="Auto-lock when computer is idle"></relay-picker>
               </label>
               <label class="lock-row">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 15h6"/></svg>
@@ -193,7 +184,7 @@
               </div>
               <label class="lock-row" id="setup-timer">
                 Auto-lock when computer is idle
-                <select id="setup-idle-seconds"></select>
+                <relay-picker id="setup-idle-seconds" label="Auto-lock when computer is idle"></relay-picker>
               </label>
               <div class="people-buttons">
                 <button type="button" class="people-action" id="cancel-profile">Cancel</button>
@@ -293,7 +284,29 @@
         <button id="app-version" disabled></button>
       </span>
     </footer>
-    <dialog id="relay-dialog" aria-labelledby="dialog-title" aria-describedby="dialog-detail">
+    <dialog id="pin-dialog" class="relay-dialog" aria-labelledby="pin-title" aria-describedby="pin-detail-text">
+      <button type="button" id="pin-dismiss" class="dialog-close" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+      <div class="dialog-body">
+        <h2 id="pin-title" class="dialog-title"></h2>
+        <p id="pin-detail-text" class="dialog-detail"></p>
+        <label class="pin-entry">
+          <span class="pin-caption">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+            Type your current PIN
+          </span>
+          <input id="verify-pin" type="password" form="pin-actions" inputmode="numeric" autocomplete="off" minlength="4" maxlength="4" aria-describedby="pin-feedback" required autofocus>
+          <span class="pin-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        </label>
+        <p id="pin-feedback" role="alert"></p>
+      </div>
+      <form id="pin-actions" class="dialog-actions" autocomplete="off">
+        <button type="button" id="pin-cancel" class="dialog-cancel">Cancel</button>
+        <button type="submit" id="pin-submit" class="dialog-accept" disabled></button>
+      </form>
+    </dialog>
+    <dialog id="relay-dialog" class="relay-dialog" aria-labelledby="dialog-title" aria-describedby="dialog-detail">
       <div class="flight" aria-hidden="true" hidden>
         <svg viewBox="0 0 448 132" preserveAspectRatio="xMidYMid slice">
           <circle class="sun" cx="331" cy="92" r="37"/>
@@ -314,7 +327,7 @@
           </g>
         </svg>
       </div>
-      <button type="button" id="dialog-close" aria-label="Close">
+      <button type="button" id="dialog-close" class="dialog-close" aria-label="Close">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
       </button>
       <div class="dialog-body">
@@ -322,17 +335,18 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path id="dialog-symbol"/></svg>
           <span id="dialog-label"></span>
         </div>
-        <h2 id="dialog-title"></h2>
-        <p id="dialog-detail" dir="auto"></p>
+        <h2 id="dialog-title" class="dialog-title"></h2>
+        <p id="dialog-detail" class="dialog-detail" dir="auto"></p>
         <div class="dialog-info" hidden>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 2h7v7H2zm9 0h7v7h-7zM2 11h7v7H2zm9 0h7v7h-7z"/></svg>
           Windows <span id="dialog-size"></span>
         </div>
+
         <div id="dialog-help" hidden></div>
       </div>
       <div class="dialog-actions">
-        <button type="button" id="dialog-cancel" autofocus>Cancel</button>
-        <button type="button" id="dialog-accept">
+        <button type="button" id="dialog-cancel" class="dialog-cancel" autofocus>Cancel</button>
+        <button type="button" id="dialog-accept" class="dialog-accept">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg>
           <span></span>
         </button>

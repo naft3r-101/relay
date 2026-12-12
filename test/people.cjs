@@ -31,11 +31,15 @@ async function start() {
 const state = () => page.evaluate(()=>window.duo.getState());
 const site = code => application.evaluate(({BrowserWindow},code)=>{
   const view = BrowserWindow.getAllWindows()[0].contentView.children.find(v=>v.getVisible() && v.webContents.getURL().startsWith('https://'));
+  if (!view) throw new Error('The offline account must be visible after unlock');
   return view.webContents.executeJavaScript(code);
 },code);
 const ready = async () => {
   await page.waitForURL('**/index.html');
-  await page.waitForFunction(async()=> (await window.duo.getState()).accounts.some(a=>a.ready&&a.id==='personal'));
+  await page.waitForFunction(async()=> {
+    const s = await window.duo.getState();
+    return !s.editing && !s.prompt && s.activeId === 'personal' && s.accounts.some(a=>a.ready && !a.error && a.id===s.activeId);
+  });
   await page.waitForSelector('#tab-personal[aria-selected=true]');
   await page.waitForSelector('#toolbar-lock');
 };
@@ -48,6 +52,38 @@ async function shot(file) {
   await page.mouse.move(2,2);
   await page.waitForTimeout(380);
   await page.screenshot({path:path.join(results,'people-'+file+'.png')});
+}
+async function checkTimer(selector, file) {
+  const picker = page.locator(selector);
+  const button = picker.locator('.picker-button');
+  const list = picker.locator('.picker-list:popover-open');
+  assert.equal(await button.innerText(), '5 minutes');
+  await button.click();
+  await list.waitFor();
+  await shot(file);
+  const bounds = await picker.evaluate(el => {
+    const list = el.querySelector('.picker-list').getBoundingClientRect();
+    const button = el.querySelector('button').getBoundingClientRect();
+    return { x: Math.floor(list.left) - 10, y: Math.floor(Math.min(list.top, button.top)) - 10,
+      width: Math.ceil(list.width) + 20, height: Math.ceil(Math.max(list.bottom, button.bottom) - Math.min(list.top, button.top)) + 20 };
+  });
+  await page.screenshot({path: path.join(results, 'people-' + file + '-menu.png'), clip: bounds});
+  assert.equal(await button.getAttribute('aria-expanded'), 'true');
+  assert.deepEqual(await list.locator('[role=option]').evaluateAll(rows => rows.map(r => r.dataset.value)),
+    ['30', '60', '120', '300', '600', '900', '1800', '0']);
+  assert.equal(await list.locator('[aria-selected=true]').getAttribute('data-value'), '300');
+  assert.ok(await list.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
+  }), 'The timer menu fits inside the minimum window');
+  await page.keyboard.press('End');
+  assert.equal(await list.locator('.marked').innerText(), 'Never');
+  await page.keyboard.press('Escape');
+  await picker.locator('.picker-button[aria-expanded=false]').waitFor();
+  assert.ok(await button.evaluate(el => el === document.activeElement));
+  assert.equal(await list.count(), 0);
+  assert.equal(await picker.evaluate(el => el.value), '300');
+  assert.equal((await state()).settingsPage, 'sessions');
 }
 async function locked() {
   await page.waitForURL('**/locked.html');
@@ -90,7 +126,12 @@ async function enter(name,pin,old,setupIdle) {
   await page.keyboard.type(pin);
   assert.equal(await page.evaluate(()=>document.activeElement.id), 'confirm-pin');
   await page.keyboard.type(pin);
-  if(setupIdle) await page.selectOption('#setup-idle-seconds',setupIdle);
+  if (setupIdle) {
+    await checkTimer('#setup-idle-seconds', 'timer-setup');
+    await page.click('#setup-idle-seconds .picker-button');
+    await page.click(`#setup-idle-seconds [role=option][data-value="${setupIdle}"]`);
+    assert.equal(await page.locator('#setup-idle-seconds').evaluate(el => el.value), setupIdle);
+  }
   await page.click('#save-profile');
 }
 (async()=>{
@@ -102,7 +143,7 @@ async function enter(name,pin,old,setupIdle) {
   await site("localStorage.setItem('person','first')");
   await page.click('#toolbar-lock');
   await page.waitForSelector('#sessions #setup-idle-seconds');
-  assert.equal(await page.inputValue('#setup-idle-seconds'),'300');
+  assert.equal(await page.locator('#setup-idle-seconds').evaluate(el => el.value), '300');
   await shot('setup');
   await enter('Alex','0123',undefined,'120');
   await locked();
@@ -139,7 +180,7 @@ async function enter(name,pin,old,setupIdle) {
   await locked();
   await unlock('0123');
   await settings();
-  assert.equal(await page.inputValue('#idle-seconds'),'120');
+  assert.equal(await page.locator('#idle-seconds').evaluate(el => el.value), '120');
   await page.click('#lock-now');
   await locked();
   await application.close();
@@ -165,9 +206,13 @@ async function enter(name,pin,old,setupIdle) {
   await site("localStorage.setItem('person','second')");
   await page.evaluate(()=>window.duo.setTheme('dark'));
   await settings();
-  assert.equal(await page.inputValue('#idle-seconds'),'300');
-  await page.selectOption('#idle-seconds','30');
+  await checkTimer('#idle-seconds', 'timer-dark');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Enter');
   await page.waitForFunction(async()=> (await window.duo.getState()).sessions.idle===30);
+  assert.equal(await page.innerText('#idle-seconds .picker-button'), '30 seconds');
+  console.log('PASS light and dark timer menus, Escape, pointer and keyboard selection');
   await shot('dark');
   await application.evaluate(()=>{globalThis.testIdle=30;});
   await locked();

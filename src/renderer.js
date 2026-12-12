@@ -583,7 +583,7 @@ for (const button of document.querySelectorAll('.account-tab, .settings-button, 
 }
 window.addEventListener('blur', () => hideTip());
 window.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || $('relay-dialog').open) return;
+  if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
   hideTip();
   if (modeButton.ariaExpanded === 'true') run(() => window.duo.modeMenu(null));
   else if (state?.editing) run(closeSettings);

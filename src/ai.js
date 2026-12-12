@@ -3,6 +3,9 @@
 const renderAI = (() => {
   const el = id => document.getElementById(id);
   const picker = el('ai-client');
+  const clients = { desktop: 'ChatGPT desktop', codex: 'Codex CLI', claude: 'Claude Code' };
+  picker.options = Object.entries(clients);
+  picker.value = 'desktop';
   const indicator = el('ai-indicator');
   const modes = [...el('ai-modes').querySelectorAll('button')];
   const options = el('ai-options');
@@ -38,7 +41,7 @@ const renderAI = (() => {
     const shell = window.duo.platform === 'win32' ? 'PowerShell' : 'Terminal';
     el('ai-how').textContent = desktop
       ? 'In ChatGPT, open Settings → MCP servers → Add server. Choose STDIO, name it relay and enter node as the command. Add each argument separately.'
-      : 'With ' + picker.selectedOptions[0].textContent + ' installed, run this command in ' + shell + ' and restart your assistant.';
+      : 'With ' + clients[client] + ' installed, run this command in ' + shell + ' and restart your assistant.';
     el('ai-commands').replaceChildren(...(desktop
       ? setup.args.map((arg, i) => commandRow('Argument ' + (i + 1), arg, 'arg' + i))
       : [commandRow('Command', setup[client], client)]));

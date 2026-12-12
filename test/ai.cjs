@@ -76,6 +76,11 @@ async function openAI() {
   await page.waitForSelector('#ai');
   return (await state()).ai;
 }
+async function pickClient(client) {
+  await page.click('#ai-client .picker-button');
+  await page.click(`#ai-client [role=option][data-value="${client}"]`);
+  assert.equal(await page.locator('#ai-client').evaluate(el => el.value), client);
+}
 async function select(mode) {
   await page.click('#ai-modes [data-mode=' + mode + ']');
   await page.waitForFunction(async expected => {
@@ -104,14 +109,14 @@ async function unlock(name, pin) {
   assert.equal(initial.mode, 'off');
   const { args, codex, claude } = initial.setup;
   assert.match((await call(args)).error, /unlock/);
-  assert.equal(await page.inputValue('#ai-client'), 'desktop');
+  assert.equal(await page.locator('#ai-client').evaluate(el => el.value), 'desktop');
   await page.click('#ai-commands button:first-of-type >> nth=0');
   assert.equal(await app.evaluate(() => globalThis.copied), args[0]);
   await select('read');
   await page.waitForSelector('#ai-commands button:text-is("Copy") >> nth=0');
   await screenshot('desktop');
   for (const [client, command] of [['claude', claude], ['codex', codex]]) {
-    await page.selectOption('#ai-client', client);
+    await pickClient(client);
     await page.click('#ai-commands button');
     assert.equal(await app.evaluate(() => globalThis.copied), command);
   }

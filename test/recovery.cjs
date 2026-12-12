@@ -7,8 +7,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { _electron } = require('playwright-core');
 
-test('a one-time recovery code resets the PIN without opening or replacing the profile', async t => {
+test('recovery preserves the profile and turning off its PIN requires confirmation', async t => {
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'relay-recovery-'));
+  const results = path.resolve(__dirname, '../test-results');
+  await fs.mkdir(results, { recursive: true });
   let app;
   t.after(async () => {
     try { await app?.close(); }
@@ -37,6 +39,29 @@ test('a one-time recovery code resets the PIN without opening or replacing the p
     await page.waitForURL('**/index.html');
     await page.waitForFunction(async () => (await window.duo.getState()).accounts.some(a => a.id === 'personal' && a.ready));
   }
+  const dialog = page.locator('#pin-dialog');
+  const filled = dialog.locator('.pin-dots i.filled');
+  async function openConfirmation(button) {
+    await page.click(button);
+    await page.waitForSelector('#pin-dialog:modal #verify-pin:focus');
+    assert.equal(await page.getAttribute('#verify-pin', 'type'), 'password');
+    assert.equal(await page.inputValue('#verify-pin'), '');
+    assert.equal(await dialog.locator('.pin-dots i').count(), 4);
+    assert.equal(await filled.count(), 0);
+  }
+  async function checkDismissed() {
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await page.inputValue('#verify-pin'), '');
+    assert.equal(await filled.count(), 0);
+    assert.ok(await page.isVisible('#disable-pin'));
+    assert.equal(await page.evaluate(async () => (await window.duo.getState()).sessions.people.length), 1);
+  }
+  async function preview(theme) {
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(350);
+    assert.ok(await dialog.evaluate(d => d.scrollHeight <= d.clientHeight && d.scrollWidth <= d.clientWidth));
+    await dialog.screenshot({ path: path.join(results, 'pin-off-' + theme + '.png') });
+  }
   const site = script => app.evaluate(({ BrowserWindow }, script) => {
     const view = BrowserWindow.getAllWindows()[0].contentView.children.find(v =>
       v.getVisible() && v.webContents.getURL().startsWith('https://'));
@@ -52,10 +77,12 @@ test('a one-time recovery code resets the PIN without opening or replacing the p
   await site("localStorage.setItem('sample', 'same account')");
   await page.click('#edit');
   await page.click('#sessions-page');
-  await page.click('#issue-recovery');
-  await page.fill('#current-pin', '0123');
-  await page.click('#save-profile');
+  await openConfirmation('#issue-recovery');
+  await page.keyboard.type('0123');
+  assert.equal(await filled.count(), 4);
+  await page.click('#pin-submit');
   await page.waitForSelector('#recovery-code:read-only');
+  assert.equal(await page.inputValue('#verify-pin'), '');
   const code = await page.inputValue('#recovery-code');
   assert.ok(code.length > 0);
   await page.click('#recovery-done');
@@ -93,4 +120,41 @@ test('a one-time recovery code resets the PIN without opening or replacing the p
   await unlock('8426');
   assert.equal(await page.evaluate(async () => (await window.duo.getState()).sessions.hasRecovery), false);
   assert.equal(await site("localStorage.getItem('sample')"), 'same account');
+
+  await page.evaluate(() => window.duo.setTheme('light'));
+  await page.click('#edit');
+  await page.click('#sessions-page');
+  await openConfirmation('#disable-pin');
+  await preview('light');
+  await page.keyboard.type('84');
+  assert.equal(await filled.count(), 2);
+  await page.keyboard.press('Escape');
+  await checkDismissed();
+  await openConfirmation('#disable-pin');
+  await page.keyboard.type('8426');
+  await page.click('#pin-cancel');
+  await checkDismissed();
+  await openConfirmation('#disable-pin');
+  await page.keyboard.type('8');
+  await page.click('#pin-dismiss');
+  await checkDismissed();
+
+  await page.evaluate(() => window.duo.setTheme('dark'));
+  await openConfirmation('#disable-pin');
+  await page.keyboard.type('0123');
+  await page.click('#pin-submit');
+  await page.waitForSelector('#pin-feedback:not(:empty)');
+  await page.waitForSelector('#verify-pin:focus');
+  assert.equal(await page.inputValue('#verify-pin'), '');
+  assert.equal(await filled.count(), 0);
+  await page.keyboard.type('8426');
+  assert.equal(await filled.count(), 4);
+  await preview('dark');
+  assert.ok(await dialog.isVisible());
+  assert.equal(await page.evaluate(async () => (await window.duo.getState()).sessions.people.length), 1);
+  await page.click('#pin-submit');
+  await dialog.waitFor({ state: 'hidden' });
+  await page.waitForSelector('#person-name');
+  assert.equal(await page.inputValue('#verify-pin'), '');
+  assert.equal(await page.evaluate(async () => (await window.duo.getState()).sessions.people.length), 0);
 });

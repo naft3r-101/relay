@@ -19,7 +19,7 @@
 .person-avatar[data-color="3"] { background-position-x: 100%; }
 
 #sessions { max-width: 604px; margin: 0 auto; padding-top: 12px; }
-#sessions button { display: inline-flex; gap: 5px; align-items: center; justify-content: center; }
+#sessions button:where(:not(.picker-button)) { display: inline-flex; gap: 5px; align-items: center; justify-content: center; }
 .people-action {
   color: var(--control); font-size: 13px; font-weight: 580; border: none;
   border-radius: 8px; min-height: 32px; padding: 0 10px; background: transparent; flex: none;
@@ -42,10 +42,12 @@
 .person-row .people-action:hover { background: color-mix(in srgb, var(--ink) 7%, var(--wash)); }
 .lock-row { min-height: 53px; font-size: 14px; cursor: pointer; }
 .lock-row svg { color: var(--muted); width: 18px; height: 18px; }
-.lock-row select, #minimize-lock { margin: 0 0 0 auto; cursor: pointer; }
-.lock-row select {
-  color: var(--ink); font: inherit; font-size: 13px; font-weight: 550;
-  background: var(--wash); border: none; border-radius: 8px; padding: 7px 10px;
+.lock-row relay-picker, #minimize-lock { margin: 0 0 0 auto; cursor: pointer; }
+.lock-row relay-picker { width: 136px; flex: none; }
+.lock-row .picker-list { max-height: 300px; }
+.lock-row [data-value="0"] { margin-top: 9px; }
+.lock-row [data-value="0"]::before {
+  content: ""; position: absolute; inset: -5px 6px auto; height: 1px; background: var(--edge);
 }
 #minimize-lock {
   appearance: none; width: 38px; height: 22px; border-radius: 20px;
@@ -180,22 +182,22 @@
   color: var(--secondary); font-weight: 480;
 }
 .pin-caption svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; }
-#unlock-pin {
+.pin-entry input {
   position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0;
   cursor: text; font-size: 16px;
 }
-#pin-dots {
+.pin-dots {
   display: flex; gap: 18px; justify-content: center; padding: 7px 15px 10px;
   color: var(--secondary); pointer-events: none;
 }
-#pin-dots i { width: 13px; height: 13px; border: 1.5px solid currentColor; border-radius: 50%; }
-#unlock-pin:focus + #pin-dots { color: var(--text); }
-#unlock-pin:focus + #pin-dots i:nth-child(1 of :not(.filled))::after {
+.pin-dots i { width: 13px; height: 13px; border: 1.5px solid currentColor; border-radius: 50%; }
+.pin-entry input:focus + .pin-dots { color: var(--text); }
+.pin-entry input:focus + .pin-dots i:nth-child(1 of :not(.filled))::after {
   content: ""; display: block; height: 2px; margin-top: 17px; border-radius: 2px;
   background: var(--landscape);
 }
-#pin-dots .filled { background: var(--text); border-color: var(--text); }
-#unlock-pin:disabled { cursor: wait; }
+.pin-dots .filled { background: var(--text); border-color: var(--text); }
+.pin-entry input:disabled { cursor: wait; }
 #unlock-error, .locked #reset-error { font-size: 13px; color: light-dark(#ab3832, #ffb4a8); margin: 12px 0 0; }
 #unlock-error:empty, #reset-error:empty { display: none; }
 #reset-success { font-size: 13px; margin: 12px auto 0; line-height: 1.5; }
@@ -218,11 +220,11 @@
 /* The previous preview also accepted longer PINs. Only those profiles get this option. */
 #legacy-pin { font-size: 12px; color: var(--secondary); margin-top: 12px; }
 #legacy-pin:hover { text-decoration: underline; }
-#unlock-pin[maxlength="8"] {
+.pin-entry input[maxlength="8"] {
   height: 38px; position: static; opacity: 1; background: var(--paper); color: var(--text);
   border-radius: 10px; text-align: center; border: 1px solid var(--secondary); letter-spacing: 5px;
 }
-#unlock-pin[maxlength="8"] + #pin-dots { display: none; }
+.pin-entry input[maxlength="8"] + .pin-dots { display: none; }
 #unlock:not([hidden]) {
   display: block; font-size: 13px; margin: 9px auto 0; padding: 9px 24px;
   border-radius: 20px; color: var(--paper); background: var(--text);
@@ -232,8 +234,8 @@
   @starting-style { .locked main { opacity: 0; translate: 0 6px; } }
   .horizon { transition: fill .45s; }
   #choices .person-avatar { transition: scale .2s ease-out, opacity .18s; }
-  #pin-dots .filled { animation: fill-dot .16s ease-out; }
-  .locked form:has(#unlock-error:not(:empty)) #pin-dots { animation: retry .24s ease-out; }
+  :is(.locked, .motion) .pin-dots .filled { animation: fill-dot .16s ease-out; }
+  .locked form:has(#unlock-error:not(:empty)) .pin-dots { animation: retry .24s ease-out; }
   @keyframes fill-dot { 50% { scale: 1.16; } }
   @keyframes retry { 25%, 75% { translate: -4px; } 50% { translate: 4px; } }
 }

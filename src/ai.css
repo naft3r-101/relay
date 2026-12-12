@@ -8,12 +8,12 @@
 #ai h2, #ai-apps summary { font-size: 15px; font-weight: 600; letter-spacing: -.25px; }
 #ai p { font-size: 13px; margin-top: 8px; }
 #ai :focus-visible, #ai-indicator:focus-visible { outline: 2px solid var(--control); outline-offset: 2px; }
-#ai button, #ai select, #ai-indicator {
+#ai button:where(:not(.picker-button)), #ai-indicator {
   border: none; border-radius: 7px; font-size: 13px; font-weight: 550; color: var(--ink);
   background: transparent; cursor: pointer; padding: 6px 12px;
 }
-#ai-modes, #ai select { background: var(--wash); border-radius: 10px; }
-#ai-modes { gap: 1px; padding: 3px; }
+#ai-client { width: 174px; }
+#ai-modes { background: var(--wash); border-radius: 10px; gap: 1px; padding: 3px; }
 #ai-modes button { color: var(--muted); }
 #ai-modes button:hover { color: var(--ink); }
 #ai-modes [aria-pressed=true] { color: var(--ink); background: light-dark(white,#3a434c); box-shadow: 0 1px 4px #0002; }

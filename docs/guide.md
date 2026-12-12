@@ -6,11 +6,11 @@
 
 ## Install
 
-- **Windows x64** — Download the `Relay-Setup-2.9.5.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
+- **Windows x64** — Download the `Relay-Setup-2.9.6.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
 - **Apple silicon** — [Build the disk image](build.md) on a Mac. Open the resulting DMG and drag Relay into Applications. The default build is unnotarized.
 - **From source** — Run `npm ci` and `npm start` in the repository. This uses a separate development profile. You’ll sign in again even if you use the installed app.
 
-The Windows 2.9.5 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.9.5.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
+The Windows 2.9.6 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.9.6.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
 
 ## Updates
 
@@ -52,13 +52,13 @@ Click **Lock** in the title bar, choose **Lock now** in Sessions, click your nam
 
 With one profile, **Type your PIN** appears immediately. Start typing without clicking. With multiple profiles, choose your name to see the PIN dots and the **Forgot PIN?** button. The fourth digit submits automatically. Choosing **Switch** in Sessions takes you straight to that person’s PIN.
 
-In **Settings → Sessions → Auto-lock when computer is idle**, each profile can choose a delay from 30 seconds to 30 minutes, or **Never**. The timer measures inactivity across the computer. Minimize and tray locking are on by default. Use **Edit PIN** to change your own PIN. You can turn off PIN protection when there’s only one profile.
+In **Settings → Sessions → Auto-lock when computer is idle**, each profile can choose a delay from 30 seconds to 30 minutes, or **Never**. A checkmark shows the saved delay. Use the arrow keys and **Enter** to choose a new delay, or press **Esc** to close the list without changing it. The timer measures inactivity across the computer. Minimize and tray locking are on by default. Use **Edit PIN** to change your own PIN. With one profile, choose **Turn off PIN**, type your current PIN and confirm with **Turn off PIN**. The fourth digit alone never turns off protection. Canceling clears the digits and leaves your PIN in place.
 
 Each Windows profile in Relay uses a separate Chrome folder for Gmail and YouTube while PINs are on. You may need to sign in again. Each PIN profile starts with AI access off. Locking Relay disconnects assistants. Windows accounts, external browsers and downloaded files are outside the Relay lock. Use separate computer accounts if you need protection from someone who can read or modify local files.
 
 ### If you forget your PIN
 
-1. **Before you need it**, open **Settings → Sessions → Create code** in your own profile and enter your current PIN. Save the one-time recovery code in a password manager. Relay shows it once. Anyone with the code can reset that profile’s PIN.
+1. **Before you need it**, open **Settings → Sessions → Create code** in your own profile. Type your current PIN and choose **Create code**. Save the one-time recovery code in a password manager. Relay shows it once. Anyone with the code can reset that profile’s PIN.
 2. On the lock screen, select your profile and click **Forgot PIN?** Enter the saved code, then enter and confirm a new four-digit PIN. Click **Reset PIN**. Switching away from Relay or leaving the form idle for a minute clears an unfinished reset.
 3. Enter the new PIN to unlock the same profile. Create a fresh code in Sessions. Resetting or changing the PIN cancels the old code. **Replace code** also cancels the previous code immediately.
 

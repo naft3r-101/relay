@@ -35,7 +35,10 @@ class RelayPicker extends HTMLElement {
     this.button.addEventListener('keydown', (event) => this.key(event));
     this.list.addEventListener('pointerdown', (event) => event.preventDefault()); // keep the focus on the button
     this.list.addEventListener('pointermove', (event) => this.mark(this.rows.indexOf(event.target.closest('[role=option]')), false));
-    this.list.addEventListener('click', (event) => this.choose(this.rows.indexOf(event.target.closest('[role=option]'))));
+    this.list.addEventListener('click', (event) => {
+      event.preventDefault(); // A surrounding label would otherwise click the trigger again.
+      this.choose(this.rows.indexOf(event.target.closest('[role=option]')));
+    });
     this.list.addEventListener('toggle', () => {
       this.button.setAttribute('aria-expanded', String(this.open));
       if (!this.open) this.button.removeAttribute('aria-activedescendant');
@@ -49,6 +52,11 @@ class RelayPicker extends HTMLElement {
   }
 
   get open() { return this.list.matches(':popover-open'); }
+  get disabled() { return this.button.disabled; }
+  set disabled(value) {
+    if (value && this.open) this.list.hidePopover();
+    this.button.disabled = value;
+  }
   get rows() { return [...this.list.children]; }
   get value() { return this.#value; }
   set value(value) { this.#value = value; this.draw(); }
@@ -70,7 +78,8 @@ class RelayPicker extends HTMLElement {
   }
 
   show() {
-    if (this.open) return;
+    if (this.disabled || this.open) return;
+    this.#typed = '';
     this.list.showPopover({ source: this.button });
     const index = Math.max(0, this.#options.findIndex(([value]) => value === this.#value));
     this.mark(index);
@@ -111,7 +120,7 @@ class RelayPicker extends HTMLElement {
     if (key === 'Tab') { this.list.hidePopover(); return; }
     if (move !== undefined) this.mark(Math.min(last, Math.max(0, move)));
     else if (key === 'Escape') this.list.hidePopover();
-    else if (key === 'Enter' || (key === ' ' && !this.#typed)) this.choose(this.#active);
+    else if (key === 'Enter' || key === ' ') this.choose(this.#active);
     else if (key.length === 1) this.type(key);
     else return;
     event.preventDefault();
