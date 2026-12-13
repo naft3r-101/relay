@@ -66,7 +66,7 @@
   background: radial-gradient(ellipse 72% 64% at 50% 0%, color-mix(in srgb, var(--control) 5%, transparent), transparent);
 }
 /* Give each page the same space so navigation stays under the pointer. */
-.settings-inner { margin: auto; width: 100%; max-width: 996px; min-height: min(100%, 526px); }
+.settings-inner { margin: auto; width: 100%; max-width: 996px; min-height: min(100%, 570px); }
 .settings-head, #editor, #notifications { max-width: 760px; margin-inline: auto; }
 .settings-inner:has(#themes:not([hidden])) .settings-head { max-width: 996px; }
 .settings-head {
@@ -129,7 +129,7 @@
 }
 .settings nav:has(#themes-page[aria-pressed=true])::before { translate: 100% 0; }
 .settings nav:has(#notifications-page[aria-pressed=true])::before { translate: 200% 0; }
-.settings nav button, #theme-motion, #group-apps {
+.settings nav button, #theme-motion, #group-apps, #memory-saver {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -143,7 +143,7 @@
 }
 .settings nav button { position: relative; width: var(--page-width); height: 32px; }
 .settings nav svg { width: 16px; height: 16px; }
-.settings nav button:hover, #theme-motion:enabled:hover, #group-apps:hover { color: var(--ink); }
+.settings nav button:hover, #theme-motion:enabled:hover, #group-apps:hover, #memory-saver:hover { color: var(--ink); }
 .settings nav button[aria-pressed=true] { color: var(--ink); }
 .settings nav button[aria-pressed=true] svg { color: var(--control); }
 .settings .done-button { justify-self: end; }
@@ -156,7 +156,31 @@
 .scenes-head { display: flex; align-items: center; margin: 22px 0 10px; gap: 12px; }
 .scenes-head h2 { margin-right: auto; }
 #motion-note { font-size: 12px; color: var(--muted); }
-#theme-motion, #group-apps { gap: 10px; font-size: 12px; padding: 3px 0; border-radius: 4px; }
+#theme-motion, #group-apps, #memory-saver { gap: 10px; font-size: 12px; padding: 3px 0; border-radius: 4px; }
+.memory-options {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--edge);
+  color: var(--muted);
+  font-size: 12px;
+}
+#memory-saver { color: var(--ink); white-space: nowrap; }
+#sleep-background {
+  margin-left: auto;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  white-space: nowrap;
+  font: inherit;
+  font-weight: 550;
+  background: var(--wash);
+  color: var(--control);
+}
+#sleep-background:enabled:hover { background: color-mix(in srgb, var(--control) 14%, var(--surface)); }
+#sleep-background:disabled { opacity: .55; cursor: default; }
 #theme-motion:disabled { opacity: .65; }
 .theme-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .classic { margin-top: 10px; }
@@ -360,10 +384,11 @@ relay-picker { display: block; min-width: 0; }
 }
 @media (max-height: 760px) {
   .settings { padding-block: 15px; }
-  .settings-inner { min-height: min(100%, 490px); }
+  .settings-inner { min-height: min(100%, 510px); }
   .settings-head { margin-bottom: 16px; }
   .editor-head { margin-bottom: 14px; }
   .app-category .app-row { flex-basis: 46px; }
+  .memory-options { margin-top: 10px; padding-top: 8px; }
   .scenes-head { margin-top: 12px; }
   .theme-grid { gap: 10px; }
   #scenes .scene { height: 76px; }

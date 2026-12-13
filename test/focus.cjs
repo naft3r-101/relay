@@ -4,6 +4,7 @@
 // alerts in memory so the test never sends notifications to the desktop.
 const { _electron: electron } = require('playwright-core');
 const assert = require('node:assert/strict');
+const waitForApp = require('./fixtures/wait-for-app.cjs');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -41,7 +42,7 @@ async function launch() {
   page.setDefaultTimeout(15000);
   page.on('pageerror', error => errors.push(error.stack));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
-  await page.waitForFunction(async () => {
+  await waitForApp(page, async () => {
     const s = await window.duo.getState();
     return innerWidth <= 960 && s.accounts.some(a => a.id === s.activeId && a.ready)
       && s.accounts.every(a => a.lazy || a.external || a.docked || a.ready) && document.querySelector('.account-tab[aria-keyshortcuts]')
@@ -59,8 +60,8 @@ const views = () => application.evaluate(({ BrowserWindow, session }, partitions
   const children = BrowserWindow.getAllWindows()[0].contentView.children;
   return Object.fromEntries(Object.entries(partitions).map(([id, partition]) => {
     const view = children.find(v => v.webContents.session === session.fromPartition(partition));
-    return [id, { visible: view.getVisible(), muted: view.webContents.isAudioMuted() }];
-  }));
+    return view && [id, { visible: view.getVisible(), muted: view.webContents.isAudioMuted() }];
+  }).filter(Boolean));
 }, partitions);
 const visibleSites = async () => Object.entries(await views()).filter(([, view]) => view.visible).map(([id]) => id);
 const waitForCount = (id, count) => page.waitForFunction(({ id, count }) =>
@@ -248,6 +249,7 @@ async function checkCustomBar(file) {
   await fs.writeFile(file, JSON.stringify(prefs));
   await launch();
   await checkBar(order, 'personal');
+  assert.deepEqual(Object.keys(await views()).sort(), ['business', 'personal', 'telegram']);
   assert.equal(await site('business', 'Notification.permission'), 'denied');
   await focus(true);
   await checkBar(['personal', 'business', 'telegram'], 'personal');
@@ -269,6 +271,7 @@ async function checkCustomBar(file) {
   await focus(false);
   const updated = ['twitch', 'business', 'youtube', 'personal', 'kick', 'discord'];
   await checkBar(updated, 'personal');
+  assert.deepEqual(Object.keys(await views()).sort(), ['business', 'discord', 'personal']);
   await chooseMode('dnd');
   await checkBar(updated, 'personal');
   await application.close();
@@ -292,6 +295,7 @@ async function checkEntertainmentOnly(file) {
   await focus(true);
   await checkBar([], null);
   assert.deepEqual(await visibleSites(), []);
+  assert.deepEqual(await views(), { kick: { visible: false, muted: true } });
   assert.ok(await page.isVisible('#focus-empty'));
   assert.ok(await page.isDisabled('#reload'));
   await screenshot('focus-empty');
@@ -306,7 +310,7 @@ async function checkEntertainmentOnly(file) {
   await page.click('#app-instagram');
   await page.waitForSelector('#tab-instagram[aria-selected=true]');
   await checkBar(['instagram'], 'instagram');
-  await page.waitForFunction(async () => (await window.duo.getState()).accounts[0]?.ready);
+  await waitForApp(page, async () => (await window.duo.getState()).accounts[0]?.ready);
   assert.equal(await site('instagram', 'Notification.permission'), 'denied');
   await page.click('#app-instagram');
   await page.waitForSelector('#app-instagram[aria-checked=false]');

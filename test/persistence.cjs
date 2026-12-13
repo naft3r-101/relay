@@ -2,6 +2,7 @@
 
 const { _electron: electron } = require('playwright-core');
 const assert = require('node:assert/strict');
+const waitForApp = require('./fixtures/wait-for-app.cjs');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const fs = require('node:fs/promises');
@@ -11,12 +12,27 @@ const { ACCOUNTS } = require('../src/policy.cjs');
 
 const runFile = promisify(execFile);
 // YouTube and Gmail run in Chrome, so they keep nothing here.
-const PARTITIONS = ACCOUNTS.filter((account) => !account.external && !account.docked).map(({ id, partition }) => ({ id, partition }));
+const SITES = ACCOUNTS.filter((account) => !account.external && !account.docked);
+const PARTITIONS = SITES.map(({ id, partition }) => ({ id, partition }));
 const project = path.resolve(__dirname, '..');
 const resultsDirectory = path.join(project, 'test-results');
 const report = { checks: [], passed: false };
 let profile;
 let application;
+
+// Check all live pages, including any detached from the window but never closed.
+async function checkPages(expected) {
+  const live = await application.evaluate(async ({ session, webContents }, { accounts, count }) => {
+    const ids = new Map(accounts.map(({ id, partition }) => [session.fromPartition(partition), id]));
+    const collect = () => webContents.getAllWebContents().map(contents => ids.get(contents.session)).filter(Boolean);
+    // webContents.close() can finish just after the app's IPC reply.
+    for (let attempt = 0; attempt < 50 && collect().length !== count; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    return collect();
+  }, { accounts: ACCOUNTS.map(({ id, partition }) => ({ id, partition })), count: expected.length });
+  assert.deepEqual(live.sort(), expected.map(a => a.id).sort());
+}
 
 async function launch() {
   application = await electron.launch({
@@ -35,18 +51,19 @@ async function launch() {
   }
   assert.ok(page, 'The app shell opened');
   await page.waitForFunction(() => !!window.duo?.getState);
-  // On-demand tabs start on about:blank, which has no storage. Open each fixture
-  // on every launch before writing or checking the isolated sessions.
+  await checkPages(SITES.filter(a => !a.lazy));
+  // Open the on-demand pages before writing or checking their isolated sessions.
   await page.evaluate(async () => {
     const { accounts, activeId } = await window.duo.getState();
     for (const account of accounts) if (account.lazy) await window.duo.switchAccount(account.id);
     await window.duo.switchAccount(activeId);
   });
-  await page.waitForFunction(async (count) => {
+  await waitForApp(page, async (count) => {
     const state = await window.duo.getState();
     const sites = state.accounts.filter((account) => !account.external && !account.docked);
     return sites.length === count && sites.every((account) => account.ready);
   }, PARTITIONS.length, { polling: 50 });
+  await checkPages(SITES);
   return page;
 }
 
@@ -198,6 +215,30 @@ async function check(label, callback) {
     await forceStop();
     await launch();
     await verifyCredentials('shutdown');
+  });
+
+  // Run after forced exits so taskkill cannot race the two retiring renderers.
+  await check('removing apps from Default closes their pages and restoring them keeps their credentials', async () => {
+    const page = application.windows().find(w => w.url().endsWith('/index.html'));
+    await writeCredentials('restored');
+    await page.evaluate(async () => {
+      await window.duo.setOnBar('linkedin', false);
+      await window.duo.setOnBar('amazon', false);
+    });
+    await checkPages(SITES.filter(a => !['linkedin', 'amazon'].includes(a.id)));
+    await page.evaluate(async () => {
+      await window.duo.setOnBar('linkedin', true);
+      await window.duo.setOnBar('amazon', true);
+    });
+    await checkPages(SITES.filter(a => a.id !== 'amazon'));
+    await page.evaluate(async () => {
+      const { activeId } = await window.duo.getState();
+      await window.duo.switchAccount('amazon');
+      await window.duo.switchAccount(activeId);
+    });
+    await waitForApp(page, async () => (await window.duo.getState()).accounts.every(a => a.external || a.docked || a.ready), null, { polling: 50 });
+    await checkPages(SITES);
+    await verifyCredentials('restored');
   });
 
   await check('an immediate normal close saves new credentials without test-side flushes', async () => {

@@ -148,7 +148,7 @@ const prompts = createPrompts(() => {
   if (prompts.current) {
     closeModeMenu();
     const account = accounts.get(activeId);
-    restoreSiteFocus ||= !editing && (account?.view.webContents.isFocused() || !!dockInFront);
+    restoreSiteFocus ||= !editing && (account?.view?.webContents.isFocused() || !!dockInFront);
     showTip(null);
     tipView?.setVisible(false);
     win.webContents.focus();
@@ -174,19 +174,24 @@ function readSettings() {
   settings.themeSchedule = themes.readSchedule(settings.themeSchedule) ?? themes.defaultSchedule();
   if (!themes.validSiteMode(settings.siteMode)) settings.siteMode = 'follow';
   settings.themeMotion = settings.themeMotion !== false;
+  settings.memorySaver = settings.memorySaver === true;
+  if (!settings.zoom || typeof settings.zoom !== 'object' || Array.isArray(settings.zoom)) settings.zoom = {};
   workspaces.initialize(settings, themes.validTheme);
   workspace = workspaces.current(settings);
   activeId = workspace.activeId;
+}
+
+function rememberZoom(account) {
+  const contents = account.view?.webContents;
+  if (contents && !contents.isDestroyed()) settings.zoom[account.id] = contents.getZoomFactor();
 }
 
 function saveSettings() {
   if (!win || win.isDestroyed() || people.locked) return;
   settings.bounds = win.getNormalBounds();
   settings.maximized = pendingMaximize || win.isMaximized();
-  settings.zoom = Object.fromEntries([...accounts].flatMap(([id, account]) => {
-    const contents = account.view.webContents;
-    return contents && !contents.isDestroyed() ? [[id, contents.getZoomFactor()]] : [];
-  }));
+  // An unopened tab still needs its saved zoom on its first visit.
+  for (const account of accounts.values()) rememberZoom(account);
   try {
     fs.mkdirSync(people.folder, { recursive: true, mode: 0o700 });
     const target = path.join(people.folder, 'settings.json');
@@ -220,7 +225,7 @@ const canNotify = id => !people.locked && workspaces.allowsNotifications(workspa
 
 function syncNotifications() {
   for (const account of accounts.values()) {
-    if (canNotify(account.id) || account.asleep) continue;
+    if (canNotify(account.id) || !account.view) continue;
     cancelAlerts(account);
     account.nativeShownAt = 0;
     account.view.webContents.send('duo:cancel-notifications');
@@ -276,6 +281,41 @@ function setGroupApps(enabled) {
   queueSave();
 }
 
+function setMemorySaver(enabled) {
+  if (typeof enabled !== 'boolean' || settings.memorySaver === enabled) return;
+  settings.memorySaver = enabled;
+  // Enabling this never closes a draft. Restoring normal startup also
+  // restarts chat and mail alerts for the current workspace immediately.
+  if (!enabled) {
+    for (const account of orderedAccounts()) if (shouldLoad(account)) wake(account);
+  }
+  publish();
+  queueSave();
+}
+
+// Workspaces share pages. Include hidden apps, but leave Chrome and the
+// user's selected tab alone. Only an explicit confirmation discards pages.
+const backgroundApps = () => [...accounts.values()].filter(account => account.view && account.id !== activeId);
+
+async function sleepBackgroundApps() {
+  if (!settings.memorySaver || !editing || settingsPage !== 'apps') return;
+  const targets = backgroundApps();
+  if (!targets.length) return;
+  const confirmed = await ask({
+    kind: 'sleep', title: 'Put background apps to sleep?',
+    detail: `This closes ${targets.map(app => app.title).join(', ')} across all workspaces. Calls and playback will stop and unsaved drafts may be lost. You’ll stay signed in. Open each app to resume alerts and badges.`,
+    accept: 'Put to sleep'
+  });
+  if (!confirmed || !settings.memorySaver || people.locked || quitting) return;
+  for (const account of targets) {
+    if (accounts.get(account.id) === account && account.id !== activeId) sleep(account);
+  }
+  void sessionPersistence.flush();
+  layoutViews();
+  publish();
+  queueSave();
+}
+
 function moveActiveTab(step) {
   const order = tabOrder();
   const from = order.indexOf(activeId);
@@ -298,20 +338,22 @@ function refreshBar({ switched = false, updatedApp } = {}) {
   if (switched) refreshTheme(true);
   syncNotifications();
   for (const account of accounts.values()) {
-    const contents = account.view.webContents;
+    const contents = account.view?.webContents;
     if (!onVisibleBar(account.id)) {
       // A workspace switch during Focus must not accidentally restore audio.
-      account.mutedBeforeFilter ??= contents.isAudioMuted();
-      contents.setAudioMuted(true);
+      if (contents) {
+        account.mutedBeforeFilter ??= contents.isAudioMuted();
+        contents.setAudioMuted(true);
+      }
       // Keep Default's explicit stop action. Filters never discard a page, except YouTube's:
       // Chrome's sound can't be muted from here.
       if ((account.docked && appBar.categoryOf(account.id) === 'Entertainment') || (account === updatedApp && isRemoved(account.id) && settings.activeWorkspace === 'default')) sleep(account);
     } else {
-      if (account.mutedBeforeFilter !== undefined) {
+      if (contents && account.mutedBeforeFilter !== undefined) {
         contents.setAudioMuted(account.mutedBeforeFilter);
         delete account.mutedBeforeFilter;
       }
-      if (!opensLater(account) || account.id === activeId) wake(account);
+      if (shouldLoad(account)) wake(account);
     }
   }
   setApplicationMenu();
@@ -403,10 +445,12 @@ function getState() {
     themeMotion: settings.themeMotion,
     fullScreenVideo: !!accounts.get(activeId)?.fullScreen,
     groupApps: workspace.groupApps,
+    memorySaver: settings.memorySaver,
+    backgroundApps: settings.memorySaver && editing && settingsPage === 'apps' ? backgroundApps().length : 0,
     apps: appBar.apps.map(app => ({ ...app, onBar: !isRemoved(app.id), notifications: !workspace.mutedApps.includes(app.id) })),
     frame: frameColor(),
     status: transientStatus,
-    accounts: orderedAccounts().map(({ id, label, title, kind, media, lazy, mail, badgeDot, external, docked, loading, ready, error, unread }) => ({ id, label, title, kind, media: !!media, lazy: !!lazy, mail: !!mail, badgeDot: !!badgeDot, external: !!external, docked: !!docked, loading, ready, error, unread }))
+    accounts: orderedAccounts().map(({ id, label, title, kind, media, lazy, mail, badgeDot, external, docked, asleep, loading, ready, error, unread }) => ({ id, label, title, kind, media: !!media, lazy: !!lazy, mail: !!mail, badgeDot: !!badgeDot, external: !!external, docked: !!docked, asleep, loading, ready, error, unread }))
   };
 }
 
@@ -490,7 +534,7 @@ function applyTheme() {
   win.setBackgroundColor(frame);
   // macOS draws its own traffic lights and has no title bar overlay to repaint.
   if (!IS_MAC) win.setTitleBarOverlay({ color: frame, symbolColor: symbols, height: 40 });
-  for (const account of accounts.values()) account.view.setBackgroundColor(card);
+  for (const account of accounts.values()) account.view?.setBackgroundColor(card);
 }
 
 function cardBounds() {
@@ -505,10 +549,11 @@ function layoutViews() {
   const [width, height] = win.getContentSize();
   const card = cardBounds();
   for (const account of accounts.values()) {
+    if (!account.view) continue;
     // A site showing something full screen (a Twitch stream) gets the whole window.
     account.view.setBounds(account.fullScreen ? { x: 0, y: 0, width, height }
       : card);
-    account.view.setVisible(showSites && (account.id === activeId || (account.drawing && onVisibleBar(account.id))) && account.ready && !account.error && !account.docked);
+    account.view.setVisible(showSites && (account.id === activeId || (account.drawing && onVisibleBar(account.id))) && account.ready && !account.error);
   }
   const shown = accounts.get(activeId);
   const dock = shown && !shown.asleep && !shown.error && showSites && win.isVisible() ? shown.dock : null;
@@ -530,7 +575,7 @@ function focusSite() {
 // the page at its normal size and inside the frame throughout the animation.
 function revealSite(direction) {
   const account = accounts.get(activeId);
-  if (!account?.view.getVisible() || account.fullScreen || !settings.themeMotion ||
+  if (!account?.view?.getVisible() || account.fullScreen || !settings.themeMotion ||
       [...accounts.values()].some(other => other.drawing) ||
       systemPreferences.getAnimationSettings().prefersReducedMotion) return;
   const bounds = account.view.getBounds();
@@ -645,30 +690,57 @@ function switchAccount(id) {
   markSeen();
 }
 
-// A sleeping tab holds a blank page: an on-demand or docked tab until it is first on screen, an
-// external app, and an app the user took off the bar.
-const opensLater = (account) => !!(account.lazy || account.docked || account.external);
+// A sleeping tab is just metadata. Even about:blank costs a renderer in each
+// isolated partition. Chrome tabs never need an Electron page.
+function registerAccount(definition) {
+  const account = {
+    ...definition, definition, asleep: true, loading: false, ready: false,
+    error: '', unread: 0, seen: 0, nativeShownAt: 0
+  };
+  accounts.set(account.id, account);
+  if (account.docked) {
+    // Starting the helper also closes Relay's leftover Chrome windows after
+    // a crash, even when this session starts on a different app.
+    docks ??= createDocks({ win, radius: CARD_RADIUS, ...(app.isPackaged && !people.enabled ? {} : { folder: path.join(people.folder, 'chrome') }) });
+    account.dock = docks.add(account.id, account.url, (change) => dockChanged(account, change));
+  }
+}
+
+const shouldLoad = account => account.id === activeId ||
+  (!settings.memorySaver && !account.lazy && !account.docked && !account.external);
 
 function wake(account) {
-  if (!account.asleep) return;
+  if (!account.asleep || account.external) return;
   // Chrome would open over whatever is on screen; wait until this window is.
   if (account.docked && !win.isVisible()) return;
   account.asleep = false;
   account.loading = true;
-  if (account.docked) {
-    openDock(account);
-    return;
-  }
-  account.view.webContents.loadURL(account.url).catch((error) => failAccount(account, error));
+  if (account.docked) openDock(account);
+  else createAccountView(account);
+}
+
+function closeView(account) {
+  if (!account.view) return;
+  account.view.setVisible(false);
+  win.contentView.removeChildView(account.view);
+  account.view.webContents.close();
 }
 
 function sleep(account) {
-  clearTimeout(account.alertTimer);
+  if (account.docked) {
+    Object.assign(account, { asleep: true, ready: false, loading: false, error: '' });
+    account.dock?.close();
+    return;
+  }
+  if (!account.view) return;
+  account.asleep = true;
+  cancelAlerts(account);
   clearTimeout(account.clearTimer);
-  account.alert?.close();
-  Object.assign(account, { asleep: true, ready: false, loading: false, error: '', unread: 0, seen: 0, alertTimer: null });
-  if (account.docked) account.dock.close();
-  else account.view.webContents.loadURL('about:blank').catch(() => {});
+  rememberZoom(account);
+  // Replace the record before closing. Late load failures and AI operations
+  // from this view must never affect its replacement.
+  registerAccount(account.definition);
+  closeView(account);
 }
 
 async function openDock(account) {
@@ -803,7 +875,7 @@ function showAlert(account) {
   alert.show();
 }
 
-// Never step back onto a sleeping tab's blank page or leave the permitted store.
+// Never step back onto a login reset's blank page or leave the permitted store.
 function canBrowse(account, offset) {
   if (account?.kind !== 'shopping' || !account.ready || ![-1, 1].includes(offset)) return false;
   const history = account.view.webContents.navigationHistory;
@@ -824,7 +896,7 @@ function reloadAccount() {
   const account = accounts.get(activeId);
   if (!account) return;
   if (account.docked) {
-    if (account.dock.isOpen) account.dock.reload();
+    if (account.dock?.isOpen) account.dock.reload();
     else wake(account);
     return;
   }
@@ -891,7 +963,7 @@ function configureSession(ses, account) {
   if (configuredSessions.has(ses)) return;
   configuredSessions.add(ses);
   sessionPersistence.track(ses);
-  const isCurrent = () => !people.locked && accounts.get(account.id)?.view.webContents.session === ses;
+  const isCurrent = () => !people.locked && accounts.get(account.id)?.view?.webContents.session === ses;
   // Keep the site's supported Chrome identity without advertising the Electron wrapper.
   ses.setUserAgent(ses.getUserAgent().replace(/\s(?:Electron|Relay|relay|WhatsAppDuo)\/\S+/g, ''));
   // The sites have no business reaching programs on this PC. Discord's page looks for the
@@ -928,25 +1000,24 @@ function configureSession(ses, account) {
   });
 }
 
-function createAccount(definition) {
-  const ses = session.fromPartition(people.partition(definition.partition));
-  configureSession(ses, definition);
+function createAccountView(account) {
+  const ses = session.fromPartition(people.partition(account.partition));
+  configureSession(ses, account.definition);
   const view = new WebContentsView({
     webPreferences: {
       session: ses, preload: path.join(__dirname, 'service-preload.cjs'),
       nodeIntegration: false, contextIsolation: true, sandbox: true,
-      webSecurity: true, backgroundThrottling: false, spellcheck: true,
+      webSecurity: true, spellcheck: true,
       // As in Chrome, a page can't start playing with sound before a click or a key press in it.
-      ...(definition.media ? { autoplayPolicy: 'document-user-activation-required' } : {})
+      ...(account.media ? { autoplayPolicy: 'document-user-activation-required' } : {})
     }
   });
   view.setBackgroundColor(THEMES[siteColors()].card);
   view.setBorderRadius(CARD_RADIUS);
   view.setVisible(false);
-  win.contentView.addChildView(view);
-  const asleep = opensLater(definition) || isRemoved(definition.id);
-  const account = { ...definition, view, asleep, loading: !asleep, ready: false, error: '', unread: 0, seen: 0, nativeShownAt: 0, alert: null, alertTimer: null, clearTimer: null };
-  accounts.set(account.id, account);
+  // A view opened later belongs below the tooltip and mode menu.
+  win.contentView.addChildView(view, tipView ? win.contentView.children.indexOf(tipView) : undefined);
+  account.view = view;
   const contents = view.webContents;
   const zoom = settings.zoom?.[account.id];
   if (typeof zoom === 'number' && zoom >= 0.5 && zoom <= 2) contents.setZoomFactor(zoom);
@@ -1077,18 +1148,12 @@ function createAccount(definition) {
     }
     if (template.length) Menu.buildFromTemplate(template).popup({ window: win });
   });
-  if (account.docked) {
-    // A run from source or a test gets a Chrome of its own, never the user's.
-    docks ??= createDocks({ win, radius: CARD_RADIUS, ...(app.isPackaged && !people.enabled ? {} : { folder: path.join(people.folder, 'chrome') }) });
-    account.dock = docks.add(account.id, account.url, (change) => dockChanged(account, change));
-  }
-  if (account.asleep && !account.docked && account.id === activeId) wake(account);
-  else contents.loadURL(account.asleep ? 'about:blank' : account.url).catch((error) => failAccount(account, error));
+  contents.loadURL(account.url).catch((error) => failAccount(account, error));
 }
 
 function adjustZoom(delta) {
-  const contents = accounts.get(activeId)?.view.webContents;
-  if (!contents || accounts.get(activeId).docked) return;
+  const contents = accounts.get(activeId)?.view?.webContents;
+  if (!contents) return;
   const next = delta === 0 ? 1 : Math.round((contents.getZoomFactor() + delta) * 10) / 10;
   contents.setZoomFactor(Math.min(2, Math.max(0.5, next)));
   queueSave();
@@ -1104,7 +1169,7 @@ function showHelp() {
 
 async function resetAccount() {
   const account = accounts.get(activeId);
-  if (!account) return;
+  if (!account?.view) return;
   const again = account.kind === 'whatsapp'
     ? 'Scan a new QR code to sign back in. Your phone messages and other tabs won’t change.'
     : 'You’ll need to sign back in. Your messages and other tabs won’t change.';
@@ -1211,6 +1276,7 @@ function startAI() {
     try {
       if (action === 'send') {
         if (account.media || account.mail) return { id, sent: false, reason: 'Sending is unavailable in ' + account.title + '.' };
+        if (account.asleep) return { id, sent: false, reason: notLoaded(account) };
         const approved = await ask({
           kind: 'send', accept: 'Send', signal,
           title: 'Send a message to ' + name + ' on ' + account.title + '?', detail: text
@@ -1265,7 +1331,8 @@ const runInTab = (contents, fn, ...args) => contents.executeJavaScriptInIsolated
 async function drawFor(contents, ms) {
   const start = Date.now();
   for (;;) {
-    await contents.capturePage(undefined, { stayHidden: true }).catch(() => {});
+    // Only the paint is needed. Avoid copying a full-window bitmap every 100 ms.
+    await contents.capturePage({ x: 0, y: 0, width: 1, height: 1 }, { stayHidden: true }).catch(() => {});
     await wait(100);
     const elapsed = Date.now() - start;
     if (elapsed >= ms && (elapsed >= ms + DRAW_PATIENCE || await runInTab(contents, drawnInPage).catch(() => true))) return;
@@ -1290,12 +1357,12 @@ function aiTabs() {
     .map(({ id, label, title, ready, error, unread }) => ({ id, label, title, ready, error, unread, active: id === activeId }));
 }
 
-const notLoaded = (account) => account.docked ? `${account.title} runs in Chrome, where Relay can’t read it.` : account.error || (account.external ? `${account.title} opens in Chrome, outside Relay.` : !onVisibleBar(account.id) ? 'This app isn’t currently on the bar.' : account.asleep ? 'This tab loads when the user first opens it.' : 'This tab hasn’t finished loading.');
+const notLoaded = (account) => account.docked ? `${account.title} runs in Chrome, where Relay can’t read it.` : account.error || (account.external ? `${account.title} opens in Chrome, outside Relay.` : !onVisibleBar(account.id) ? 'This app isn’t currently on the bar.' : account.asleep ? 'Open this tab in Relay to load it.' : 'This tab hasn’t finished loading.');
 
 // The tab's page, if it is loaded and still on its own site.
 function aiContents(account) {
   if (!allowsAI(account.id, 'read') || accounts.get(account.id) !== account) return null;
-  const contents = account.view.webContents;
+  const contents = account.view?.webContents;
   return onVisibleBar(account.id) && account.ready && contents && !contents.isDestroyed() && isAccountURL(account, contents.getURL()) ? contents : null;
 }
 
@@ -1304,7 +1371,7 @@ function aiContents(account) {
 // shown under the tab on screen, which covers it, and hidden again after.
 async function drawnForAI(id, task) {
   const account = accounts.get(id);
-  if (!account || !onVisibleBar(id) || id === activeId || !win || win.isDestroyed()) return task();
+  if (!account?.view || !onVisibleBar(id) || id === activeId || !win || win.isDestroyed()) return task();
   const active = accounts.get(activeId)?.view;
   const children = win.contentView.children;
   if (active && children.indexOf(account.view) > children.indexOf(active)) {
@@ -1602,9 +1669,7 @@ function lockRelay(requested) {
     cancelAlerts(account);
     clearTimeout(account.clearTimer);
     account.dock?.hide();
-    account.view.setVisible(false);
-    win.contentView.removeChildView(account.view);
-    account.view.webContents.close();
+    closeView(account);
   }
   if (tipView) {
     win.contentView.removeChildView(tipView);
@@ -1628,7 +1693,10 @@ function lockRelay(requested) {
 async function openSession() {
   const epoch = sessionEpoch;
   setApplicationMenu();
-  for (const definition of ACCOUNTS) createAccount(definition);
+  for (const definition of ACCOUNTS) registerAccount(definition);
+  for (const account of orderedAccounts()) {
+    if (!account.docked && shouldLoad(account)) wake(account);
+  }
   tipReady = createTipView().catch((error) => console.error('Could not load the tooltips:', error.message));
   layoutViews();
   try {
@@ -1770,7 +1838,7 @@ async function createWindow() {
       return;
     }
     for (const account of accounts.values()) {
-      const contents = account.view.webContents;
+      const contents = account.view?.webContents;
       if (contents && !contents.isDestroyed()) contents.close();
     }
     if (tipView && !tipView.webContents.isDestroyed()) tipView.webContents.close();
@@ -1825,6 +1893,8 @@ function registerIPC() {
   handle('duo:switch', (id) => { switchAccount(id); return getState(); });
   handle('duo:reorder', (ids) => { reorderTabs(ids); return getState(); });
   handle('duo:group-apps', setGroupApps);
+  handle('duo:memory-saver', setMemorySaver);
+  handle('duo:sleep-background', sleepBackgroundApps);
   handle('duo:set-mode', setMode);
   handle('duo:mode-menu', openModeMenu);
   ipcMain.on('duo:mode-choice', (event, choice, focus) => {
@@ -1855,7 +1925,7 @@ function registerIPC() {
   });
   // Sent by service-preload.cjs when a site shows or clicks one of its own notifications.
   ipcMain.on('duo:notification', (event, kind) => {
-    const account = [...accounts.values()].find((candidate) => candidate.view.webContents === event.sender);
+    const account = [...accounts.values()].find((candidate) => candidate.view?.webContents === event.sender);
     if (!account || event.senderFrame !== event.sender.mainFrame || !isAccountURL(account, event.senderFrame?.url)) return;
     if (!canNotify(account.id)) return;
     if (kind === 'show') account.nativeShownAt = Date.now();
@@ -1863,7 +1933,7 @@ function registerIPC() {
   });
   // Sent by service-preload.cjs when a site sets its app badge; only Telegram's and Outlook's count.
   ipcMain.on('duo:badge', (event, count) => {
-    const account = [...accounts.values()].find((candidate) => candidate.view.webContents === event.sender);
+    const account = [...accounts.values()].find((candidate) => candidate.view?.webContents === event.sender);
     if (!account?.badgeUnread || event.senderFrame !== event.sender.mainFrame || !isAccountURL(account, event.senderFrame?.url)) return;
     if (!Number.isSafeInteger(count) || count < 0) return;
     // Outlook sets the same flag again for each new mail, and each one deserves its notification.

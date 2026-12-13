@@ -23,6 +23,8 @@ if (location.pathname.endsWith('/locked.html')) {
     switchAccount: (id) => ipcRenderer.invoke('duo:switch', id),
     reorder: (ids) => ipcRenderer.invoke('duo:reorder', ids),
     setGroupApps: (enabled) => ipcRenderer.invoke('duo:group-apps', enabled),
+    setMemorySaver: enabled => ipcRenderer.invoke('duo:memory-saver', enabled),
+    sleepBackgroundApps: () => ipcRenderer.invoke('duo:sleep-background'),
     setMode: mode => ipcRenderer.invoke('duo:set-mode', mode),
     modeMenu: x => ipcRenderer.invoke('duo:mode-menu', x),
     onModeMenu: callback => { ipcRenderer.on('duo:mode-menu', (_, payload) => callback(payload)); },

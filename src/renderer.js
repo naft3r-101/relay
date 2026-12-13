@@ -31,6 +31,11 @@ let suppressClick = false;
 
 // Outlook says only that there is new mail, not how many (badgeDot): a plain dot, no number.
 const unreadText = ({ unread, badgeDot }) => (!unread ? '' : badgeDot ? 'new mail' : `${unread} unread`);
+function tabNote(account) {
+  if (account.external) return 'opens in Chrome';
+  if (state.memorySaver && account.asleep && !account.docked) return 'sleeping';
+  return unreadText(account);
+}
 
 // Category dividers and the compact bar change the distances between tabs.
 // Measure the final slot, ignoring any temporary drag or slide transform.
@@ -155,7 +160,8 @@ function render(next) {
     // A tile has room for one digit; the tooltip and the spoken label carry the exact count.
     badge.textContent = account.badgeDot ? '' : account.unread > 9 ? '9+' : String(account.unread);
     badge.classList.toggle('dot', account.badgeDot);
-    tab.setAttribute('aria-label', `${account.label}${account.external ? ', opens in Chrome' : account.unread ? `, ${unreadText(account)}` : ''}`);
+    const note = tabNote(account);
+    tab.setAttribute('aria-label', note ? `${account.label}, ${note}` : account.label);
   });
   positionUnderline();
   $('account-panel').setAttribute('aria-labelledby', state.editing ? 'settings-title' : active ? `tab-${active.id}` : 'focus-title');
@@ -355,6 +361,9 @@ function renderEditor() {
   $('apps-hint').hidden = state.focusMode;
   $('focus-hint').hidden = !state.focusMode;
   $('group-apps').setAttribute('aria-checked', String(state.groupApps));
+  $('memory-saver').setAttribute('aria-checked', String(state.memorySaver));
+  $('sleep-background').hidden = !state.memorySaver;
+  $('sleep-background').disabled = !state.backgroundApps;
   $('order-hint').textContent = state.groupApps
     ? 'Drag icons to reorder them. Moving an icon across categories switches to a custom order.'
     : 'Drag icons on the bar to change their order. Turn on grouping to bring related apps together.';
@@ -397,7 +406,9 @@ function renderNotifications() {
   const help = {
     dnd: 'Do Not Disturb pauses all Relay alerts. Your choices are saved for Normal mode.',
     focus: 'Focus silences personal and entertainment alerts without changing these switches.',
-    normal: 'Only apps in this workspace can notify you. Unread badges stay on.'
+    normal: state.memorySaver
+      ? 'Memory saver is on. Open an app in this workspace to start its alerts and badges.'
+      : 'Only apps in this workspace can notify you. Unread badges stay on.'
   };
   $('notification-help').textContent = state.notifications
     ? help[state.mode] : 'Desktop alerts are off. Your app choices and unread badges are saved.';
@@ -445,8 +456,8 @@ let tipFor;
 function tipContent(button) {
   const index = state?.accounts.findIndex((account) => account.id === button.dataset.account);
   if (index >= 0) {
-    const { title, external } = state.accounts[index];
-    return { name: title, note: external ? 'opens in Chrome' : unreadText(state.accounts[index]), keys: index < 9 ? shortcutKeys(index + 1) : [] };
+    const account = state.accounts[index];
+    return { name: account.title, note: tabNote(account), keys: index < 9 ? shortcutKeys(index + 1) : [] };
   }
   if (button.id === 'reload') return { name: 'Reload this tab', keys: shortcutKeys('R') };
   if (button.id === 'menu') return { name: 'More options', keys: [] };
@@ -651,6 +662,8 @@ $('site-mode').options = [['follow', 'Follow Relay'], ['light', 'Light'], ['dark
 $('site-mode').addEventListener('change', ({ target }) => run(() => window.duo.setSiteMode(target.value)));
 $('theme-motion').addEventListener('click', () => run(() => window.duo.setThemeMotion(!state.themeMotion)));
 $('group-apps').addEventListener('click', () => run(() => window.duo.setGroupApps(!state.groupApps)));
+$('memory-saver').addEventListener('click', () => run(() => window.duo.setMemorySaver(!state.memorySaver)));
+$('sleep-background').addEventListener('click', () => run(() => window.duo.sleepBackgroundApps()));
 $('done').addEventListener('click', () => run(closeSettings));
 window.duo.onState(render);
 run(async () => render(await window.duo.getState()));

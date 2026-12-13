@@ -4,6 +4,7 @@
 // show a window, send a toast or touch the installed profile.
 const { _electron: electron } = require('playwright-core');
 const assert = require('node:assert/strict');
+const waitForApp = require('./fixtures/wait-for-app.cjs');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -42,7 +43,7 @@ async function launch() {
   page.setDefaultTimeout(15000);
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
-  await page.waitForFunction(async () => innerWidth <= 960 && (await window.duo.getState()).accounts.every(a => a.lazy || a.external || a.docked || a.ready));
+  await waitForApp(page, async () => innerWidth <= 960 && (await window.duo.getState()).accounts.every(a => a.lazy || a.external || a.docked || a.ready));
 }
 
 const state = () => page.evaluate(() => window.duo.getState());
@@ -51,6 +52,7 @@ const title = () => application.evaluate(({ BrowserWindow }) => BrowserWindow.ge
 const site = (id, code) => application.evaluate(({ session, webContents }, { partition, code }) => {
   const ses = session.fromPartition(partition);
   const contents = webContents.getAllWebContents().find(w => w.session === ses);
+  if (!contents) return null;
   return code ? contents.executeJavaScript(code) : { id: contents.id, muted: contents.isAudioMuted(), url: contents.getURL() };
 }, { partition: ACCOUNTS.find(a => a.id === id).partition, code });
 
@@ -164,6 +166,8 @@ async function checkCombined() {
   }));
   await launch();
   await check('default', 'messenger', original, 'light');
+  assert.equal(await site('yahoo'), null, 'Removed mail apps should have no page at startup');
+  assert.equal(await site('twitch'), null, 'Unopened media should have no page at startup');
   const messenger = await site('messenger');
   await site('messenger', "window.draft = 'unsent'; document.title = '(4) Test'");
   await page.waitForSelector('#tab-messenger[aria-label="Messenger, 4 unread"]');
@@ -172,6 +176,8 @@ async function checkCombined() {
   await site('business', "localStorage.account = 'business'");
   await choose('work');
   await check('work', 'business', ['business', 'linkedin', 'gmail', 'yahoo', 'outlook'], 'tide');
+  assert.ok(await site('yahoo'), 'Work starts its own mail apps');
+  assert.equal(await site('gmail'), null, 'Chrome apps need no embedded page');
   assert.equal((await site('messenger')).muted, true);
   assert.equal(await site('messenger', 'Notification.permission'), 'denied');
   assert.equal(await site('business', 'Notification.permission'), 'granted');
@@ -239,7 +245,7 @@ async function checkCombined() {
   await page.evaluate(() => window.duo.switchAccount('twitch')); // This closes Settings.
   await page.click('#edit');
   assert.equal((await state()).notifications, false);
-  assert.equal((await site('kick')).url, 'about:blank');
+  assert.equal(await site('kick'), null, 'Opening Twitch should leave Kick unloaded');
   await capture('entertainment');
   await choose('default');
   await check('default', 'messenger', original, 'light');
@@ -255,6 +261,7 @@ async function checkCombined() {
   assert.deepEqual([saved.theme, saved.order, saved.activeId, saved.removed], ['light', original, 'messenger', ['kick', 'gmail', 'yahoo', 'outlook', 'amazon']]);
   await launch();
   await check('work', 'linkedin', ['linkedin', 'telegram', 'business'], 'orbit');
+  assert.equal(await site('personal'), null, 'A restart only loads apps from the active workspace');
   assert.equal((await state()).groupApps, false);
   assert.equal((await state()).siteMode, 'dark');
   assert.equal((await state()).themeSchedule.enabled, false);
@@ -263,7 +270,7 @@ async function checkCombined() {
   assert.equal(await site('business', 'localStorage.account'), 'business');
   await choose('personal');
   assert.equal((await state()).notifications, false);
-  await page.waitForFunction(async () => (await window.duo.getState()).accounts.every(a => a.ready));
+  await waitForApp(page, async () => (await window.duo.getState()).accounts.every(a => a.ready));
   assert.equal(await site('personal', 'localStorage.account'), 'personal');
   await choose('default');
   await check('default', 'messenger', original, 'light');

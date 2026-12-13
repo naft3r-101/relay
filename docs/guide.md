@@ -6,11 +6,11 @@
 
 ## Install
 
-- **Windows x64** — Download the `Relay-Setup-2.9.6.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
+- **Windows x64** — Download the `Relay-Setup-2.9.7.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
 - **Apple silicon** — [Build the disk image](build.md) on a Mac. Open the resulting DMG and drag Relay into Applications. The default build is unnotarized.
 - **From source** — Run `npm ci` and `npm start` in the repository. This uses a separate development profile. You’ll sign in again even if you use the installed app.
 
-The Windows 2.9.6 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.9.6.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
+The Windows 2.9.7 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.9.7.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
 
 ## Updates
 
@@ -110,6 +110,14 @@ For an illustrated frame, choose **Aurora**, **City Lights** or **Orbit** for da
 | Reload the current tab | Ctrl+R | ⌘R |
 | Zoom in, out or reset | Ctrl+Plus, Ctrl+Minus, Ctrl+0 | ⌘+, ⌘−, ⌘0 |
 | Close Settings | Esc | Esc |
+
+## Memory saver
+
+Turn on **Settings → Apps → Memory saver** to start Relay with just the selected app. This setting applies across workspaces in your profile. Other tabs stay on the bar and load when you select them. Only loaded apps can update unread badges, send Relay alerts or respond to an assistant.
+
+Turning it on leaves open pages alone. To free memory now, choose **Sleep other apps…** and review the list. Save drafts and finish calls first. **Put to sleep** closes those pages across workspaces and stops their playback. Relay keeps your sign-ins and leaves the selected app and Chrome windows open. Hover over a tab to see if it’s sleeping. Select it to load it again.
+
+Turn Memory saver off to load the current workspace’s chat and mail apps automatically. Gmail and YouTube still use Chrome. Shopping and video tabs still load when selected.
 
 ## Alerts and background activity
 

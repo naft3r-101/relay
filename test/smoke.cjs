@@ -2,6 +2,7 @@
 
 const { _electron: electron } = require('playwright-core');
 const assert = require('node:assert/strict');
+const waitForApp = require('./fixtures/wait-for-app.cjs');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -60,12 +61,15 @@ async function launch() {
   assert.ok(page, 'The local application shell opened');
   page.on('pageerror', (error) => report.errors.push(error.message));
   // Keep out of the way of whoever is using the PC: test on the second screen when there is one.
-  await application.evaluate(({ BrowserWindow, screen }) => {
+  await application.evaluate(({ app, BrowserWindow, screen, webContents }) => {
     const other = screen.getAllDisplays().find((display) => display.id !== screen.getPrimaryDisplay().id);
     if (other) BrowserWindow.getAllWindows()[0].setPosition(other.workArea.x + 40, other.workArea.y + 40);
+    // Media tabs may be created after launch or recreated after removal.
+    for (const contents of webContents.getAllWebContents()) contents.setAudioMuted(true);
+    app.on('web-contents-created', (_event, contents) => contents.setAudioMuted(true));
   });
   await page.waitForFunction(() => window.duo?.getState);
-  await page.waitForFunction(async (count) => (await window.duo.getState()).accounts.length === count, ACCOUNTS.length);
+  await waitForApp(page, async (count) => (await window.duo.getState()).accounts.length === count, ACCOUNTS.length);
   return page;
 }
 
@@ -75,7 +79,7 @@ async function openOnDemandTabs(page) {
   for (const id of ON_DEMAND) {
     assert.equal(await page.evaluate(async (id) => (await window.duo.getState()).accounts.find((account) => account.id === id).ready, id), false, `${id} loaded before it was opened`);
     await page.evaluate((id) => window.duo.switchAccount(id), id);
-    await page.waitForFunction(async (id) => { const tab = (await window.duo.getState()).accounts.find((account) => account.id === id); return tab.ready || tab.error; }, id, { timeout: 60000 });
+    await waitForApp(page, async (id) => { const tab = (await window.duo.getState()).accounts.find((account) => account.id === id); return tab.ready || tab.error; }, id, { timeout: 60000 });
   }
   await page.evaluate((id) => window.duo.switchAccount(id), before);
   const state = await page.evaluate(() => window.duo.getState());
@@ -83,7 +87,7 @@ async function openOnDemandTabs(page) {
 }
 
 async function waitForAccounts(page) {
-  await page.waitForFunction(async (media) => {
+  await waitForApp(page, async (media) => {
     const { accounts } = await window.duo.getState();
     return accounts.filter((account) => !account.external && !account.docked && !media.includes(account.id)).every((account) => account.ready || account.error);
   }, ON_DEMAND, { timeout: 90000 });
@@ -94,8 +98,8 @@ async function waitForAccounts(page) {
 async function getAccounts() {
   return application.evaluate(({ session, webContents }, partitions) => partitions.map(({ id, partition }) => {
     const contents = webContents.getAllWebContents().find((candidate) => candidate.session === session.fromPartition(partition));
-    return { id, url: contents.getURL(), path: contents.session.storagePath, ua: contents.getUserAgent() };
-  }), PARTITIONS);
+    return contents && { id, url: contents.getURL(), path: contents.session.storagePath, ua: contents.getUserAgent() };
+  }).filter(Boolean), PARTITIONS);
 }
 
 // Run a script in one account's page.
@@ -173,7 +177,7 @@ function reloadTab(id) {
 
   await check('every tab loads in its own persistent profile, video and shopping tabs only once opened', async () => {
     await waitForAccounts(page);
-    await application.evaluate(({ webContents }) => webContents.getAllWebContents().forEach((contents) => contents.setAudioMuted(true)));
+    assert.deepEqual((await getAccounts()).map(a => a.id), SITES.filter(a => !a.lazy).map(a => a.id));
     await openOnDemandTabs(page);
     report.accounts = await getAccounts();
     assert.equal(report.accounts.length, SITES.length);
@@ -205,7 +209,7 @@ function reloadTab(id) {
     const permissions = await Promise.all(PARTITIONS.map(({ id }) => inAccount(id, 'Notification.permission')));
     assert.deepEqual(permissions, SITES.map(() => 'granted'));
     await page.getByRole('tab', { name: 'Personal', exact: true }).click();
-    await page.waitForFunction(async () => (await window.duo.getState()).activeId === 'personal');
+    await waitForApp(page, async () => (await window.duo.getState()).activeId === 'personal');
     // A page faking a click on its own notification must not pull the app forward.
     await inAccount('business', `(() => {
       const notification = new Notification('Relay test', { body: 'Test notification', silent: true, tag: 'duo-test' });
@@ -219,7 +223,7 @@ function reloadTab(id) {
       const contents = webContents.getAllWebContents().find((candidate) => candidate.session === session.fromPartition('persist:whatsapp-business'));
       ipcMain.emit('duo:notification', { sender: contents, senderFrame: contents.mainFrame }, 'click');
     });
-    await page.waitForFunction(async () => (await window.duo.getState()).activeId === 'business');
+    await waitForApp(page, async () => (await window.duo.getState()).activeId === 'business');
   });
 
   await check('popups and outside links need a real click in the page', async () => {
@@ -280,11 +284,11 @@ function reloadTab(id) {
     assert.equal(await unreadOf(page, 'telegram'), 0);
     // Business is still the active tab, so the rise brings one app notification.
     await inAccount('telegram', 'navigator.setAppBadge(3)');
-    await page.waitForFunction(async () => (await window.duo.getState()).accounts.find((account) => account.id === 'telegram').unread === 3);
+    await waitForApp(page, async () => (await window.duo.getState()).accounts.find((account) => account.id === 'telegram').unread === 3);
     await delay(3000);
     assert.deepEqual((await recordedAlerts()).slice(1), [{ title: 'Telegram', body: 'You have 3 unread messages.' }]);
     await inAccount('telegram', 'navigator.clearAppBadge()');
-    await page.waitForFunction(async () => (await window.duo.getState()).accounts.find((account) => account.id === 'telegram').unread === 0);
+    await waitForApp(page, async () => (await window.duo.getState()).accounts.find((account) => account.id === 'telegram').unread === 0);
   });
 
   await check('Outlook opens its sign-in page, and shows a dot and a notification for each new mail', async () => {
@@ -305,10 +309,10 @@ function reloadTab(id) {
 
   await check('Yahoo Mail counts unread from its page title', async () => {
     await inAccount('yahoo', "document.title = '(1,234 unread) - name@yahoo.com - Yahoo Mail'");
-    await page.waitForFunction(async () => (await window.duo.getState()).accounts.find((account) => account.id === 'yahoo').unread === 1234);
+    await waitForApp(page, async () => (await window.duo.getState()).accounts.find((account) => account.id === 'yahoo').unread === 1234);
     assert.equal(await page.locator('#unread-yahoo').textContent(), '9+');
     await inAccount('yahoo', "document.title = 'Yahoo Mail'");
-    await page.waitForFunction(async () => (await window.duo.getState()).accounts.find((account) => account.id === 'yahoo').unread === 0);
+    await waitForApp(page, async () => (await window.duo.getState()).accounts.find((account) => account.id === 'yahoo').unread === 0);
   });
 
   await check('AI assistants can read the mail tabs but not send from them', async () => {
@@ -324,7 +328,7 @@ function reloadTab(id) {
 
   await check('tab clicks, keyboard shortcuts and account view bounds work', async () => {
     await page.getByRole('tab', { name: 'Messenger', exact: true }).click();
-    await page.waitForFunction(async () => (await window.duo.getState()).activeId === 'messenger');
+    await waitForApp(page, async () => (await window.duo.getState()).activeId === 'messenger');
     await page.waitForSelector('#tab-messenger[aria-selected=true] #tab-frame');
     assert.equal(await page.locator('#active-title').textContent(), 'Messenger');
     const bounds = await application.evaluate(({ BrowserWindow }) => {
@@ -332,19 +336,19 @@ function reloadTab(id) {
       // All but the last view, the tooltips' own page.
       return window.contentView.children.slice(0, -1).map((view) => ({ visible: view.getVisible(), bounds: view.getBounds() }));
     });
-    assert.equal(bounds.length, ACCOUNTS.length);
+    assert.equal(bounds.length, SITES.length);
     assert.equal(bounds.filter((view) => view.visible).length, 1);
     for (const view of bounds) assert.equal(view.bounds.y, 88);
     await press('messenger', '4');
-    await page.waitForFunction(async () => (await window.duo.getState()).activeId === 'telegram');
+    await waitForApp(page, async () => (await window.duo.getState()).activeId === 'telegram');
     await press('telegram', 'Tab');
-    await page.waitForFunction(async () => (await window.duo.getState()).activeId === 'discord');
+    await waitForApp(page, async () => (await window.duo.getState()).activeId === 'discord');
     await delay(300);
     assert.equal(await activeId(page), 'discord');
     await press('discord', 'Tab', ['control', 'shift']);
-    await page.waitForFunction(async () => (await window.duo.getState()).activeId === 'telegram');
+    await waitForApp(page, async () => (await window.duo.getState()).activeId === 'telegram');
     await press('telegram', '1');
-    await page.waitForFunction(async () => (await window.duo.getState()).activeId === 'personal');
+    await waitForApp(page, async () => (await window.duo.getState()).activeId === 'personal');
   });
 
   await check('tabs can be reordered by dragging and from the keyboard', async () => {
@@ -356,7 +360,7 @@ function reloadTab(id) {
     await page.mouse.down();
     for (let step = 1; step <= 15; step++) await page.mouse.move(startX + (to.x + 8 - startX) * step / 15, y);
     await page.mouse.up();
-    await page.waitForFunction(async () => (await window.duo.getState()).accounts[0].id === 'instagram');
+    await waitForApp(page, async () => (await window.duo.getState()).accounts[0].id === 'instagram');
     assert.deepEqual(await tabOrder(page), afterDrag);
     assert.deepEqual(await domTabOrder(page), afterDrag.map((id, index) => ({ id, key: index < 9 ? `Control+${index + 1}` : null })));
     // Dragging only reorders; the open tab stays the same.
@@ -365,13 +369,13 @@ function reloadTab(id) {
     assert.equal(await page.locator('#active-title').textContent(), 'Personal WhatsApp');
     // Ctrl+number follows the new order.
     await press('personal', '1');
-    await page.waitForFunction(async () => (await window.duo.getState()).activeId === 'instagram');
+    await waitForApp(page, async () => (await window.duo.getState()).activeId === 'instagram');
     await press('instagram', '2');
-    await page.waitForFunction(async () => (await window.duo.getState()).activeId === 'personal');
+    await waitForApp(page, async () => (await window.duo.getState()).activeId === 'personal');
 
     await page.locator('#tab-business').focus();
     await page.keyboard.press('Control+Shift+ArrowLeft');
-    await page.waitForFunction(async () => (await window.duo.getState()).accounts[4].id === 'business');
+    await waitForApp(page, async () => (await window.duo.getState()).accounts[4].id === 'business');
     assert.deepEqual(await tabOrder(page), afterKeyboard);
     assert.equal(await page.evaluate(() => document.activeElement?.dataset.account), 'business');
     assert.equal(await page.evaluate(async () => (await window.duo.getState()).groupApps), false);
@@ -449,20 +453,20 @@ function reloadTab(id) {
     await inAccount('linkedin', "document.cookie = 'duo_bar_test=1; max-age=9999; path=/'");
     await page.click('#app-linkedin');
     await page.click('#app-kick');
-    await page.waitForFunction(async (count) => (await window.duo.getState()).accounts.length === count, ACCOUNTS.length - 2);
+    await waitForApp(page, async (count) => (await window.duo.getState()).accounts.length === count, ACCOUNTS.length - 2);
     assert.deepEqual((await onBar()).tabs, before.tabs.filter((id) => !['linkedin', 'kick'].includes(id)));
     assert.equal(await page.locator('#tab-linkedin').isVisible(), false);
     // The shortcuts close the gap, and an app off the bar stops running.
     assert.deepEqual((await domTabOrder(page)).map((tab) => tab.key), Array.from({ length: ACCOUNTS.length - 2 }, (_unused, index) => (index < 9 ? `Control+${index + 1}` : null)));
     await delay(1500);
-    const linkedin = (await getAccounts()).find((account) => account.id === 'linkedin');
-    assert.equal(linkedin.url, 'about:blank');
+    assert.deepEqual((await getAccounts()).map(a => a.id), SITES.filter(a => !['linkedin', 'kick'].includes(a.id)).map(a => a.id));
     // Back on: at the end of the bar, with its cookies.
     await page.click('#app-linkedin');
-    await page.waitForFunction(async () => { const tab = (await window.duo.getState()).accounts.at(-1); return tab.id === 'linkedin' && (tab.ready || tab.error); }, null, { timeout: 60000 });
+    await waitForApp(page, async () => { const tab = (await window.duo.getState()).accounts.at(-1); return tab.id === 'linkedin' && (tab.ready || tab.error); }, null, { timeout: 60000 });
     assert.match(await inAccount('linkedin', 'document.cookie'), /duo_bar_test=1/);
     await page.click('#app-kick');
-    await page.waitForFunction(async (count) => (await window.duo.getState()).accounts.length === count, ACCOUNTS.length);
+    await waitForApp(page, async (count) => (await window.duo.getState()).accounts.length === count, ACCOUNTS.length);
+    assert.equal((await getAccounts()).some(a => a.id === 'kick'), false, 'Restoring Kick leaves it unloaded until selected');
     await page.keyboard.press('Escape');
     await page.waitForSelector('#settings', { state: 'hidden' }); // Settings slides away first.
     assert.equal(await siteVisible(), 1);
@@ -541,7 +545,7 @@ function reloadTab(id) {
     });
     report.resize = dimensions;
     // The last view is the tooltips' own page, over the sites.
-    assert.equal(dimensions.views.length, ACCOUNTS.length + 1);
+    assert.equal(dimensions.views.length, SITES.length + 1);
     assert.equal(dimensions.minimized, false, JSON.stringify(dimensions));
     for (const bounds of dimensions.views.slice(0, -1)) {
       // The site is a card, 10px in from each side.
@@ -607,7 +611,7 @@ function reloadTab(id) {
       assert.equal(await inAccount(id, "navigator.credentials.get({ mediation: 'conditional', publicKey: { challenge: new Uint8Array(16) } }).then(() => 'resolved', (error) => error.name)"), 'NotAllowedError');
     }
     await page.getByRole('tab', { name: 'Business', exact: true }).click();
-    await page.waitForFunction(async () => (await window.duo.getState()).activeId === 'business');
+    await waitForApp(page, async () => (await window.duo.getState()).activeId === 'business');
     // The closing handler writes the final active account and window bounds.
     const started = Date.now();
     await Promise.race([application.close(), delay(20000).then(() => { throw new Error('The app did not exit within 20 seconds of quitting'); })]);
@@ -671,7 +675,7 @@ function reloadTab(id) {
     });
     await page.getByRole('button', { name: 'Try again' }).waitFor();
     await page.getByRole('button', { name: 'Try again' }).click();
-    await page.waitForFunction(async () => {
+    await waitForApp(page, async () => {
       const business = (await window.duo.getState()).accounts.find((account) => account.id === 'business');
       return business.ready && !business.error;
     }, null, { timeout: 90000 });

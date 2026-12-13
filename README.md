@@ -21,6 +21,7 @@
 - **Workspaces** remember your tabs, their order, the last app you used and which alerts you want. Switch between Default, Work, Personal and Entertainment without signing in again.
 - **Modes** let you keep your saved alerts in **Normal**, pause Relay alerts in **Do Not Disturb**, or hide entertainment and quiet chats in **Focus**.
 - **[AI access](docs/guide.md#ai-access)** lets ChatGPT desktop, Codex or Claude Code read selected tabs. Choose read-only access for summaries or approve individual sends in Full access mode.
+- **[Memory saver](docs/guide.md#memory-saver)** starts Relay with one app. Open other tabs when you need them, or put background apps to sleep to free memory.
 - **Themes** follow your system or a daily schedule. Pick from six illustrated scenes, from Sunrise to City Lights, and turn off motion whenever you like.
 
 ## Share a computer
@@ -38,7 +39,7 @@ Locking closes app pages, so save drafts first. The PIN controls access inside R
 
 ## Quick start
 
-**Windows x64** · [Download Relay Setup 2.9.6](https://github.com/naft3r-101/relay/releases/download/v2.9.6/Relay-Setup-2.9.6.exe) or see the [latest release](https://github.com/naft3r-101/relay/releases/latest). Quit Relay from the tray before upgrading from 2.8.0 or earlier. The installer is unsigned, so Windows may show an unknown publisher warning. Check the SHA-256 in the release notes.
+**Windows x64** · [Download Relay Setup 2.9.7](https://github.com/naft3r-101/relay/releases/download/v2.9.7/Relay-Setup-2.9.7.exe) or see the [latest release](https://github.com/naft3r-101/relay/releases/latest). Quit Relay from the tray before upgrading from 2.8.0 or earlier. The installer is unsigned, so Windows may show an unknown publisher warning. Check the SHA-256 in the release notes.
 
 The installed app shows **Update available** beside the workspaces when a newer version is ready. Click the version in the bottom right to check manually. You decide when to download and restart. [How updates work](docs/guide.md#updates)
 

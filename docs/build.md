@@ -45,6 +45,7 @@ Run `npm test` for the unit suite. The following tests launch Electron with temp
 | `npm run test:recovery` | One-time recovery, resetting a PIN while locked, preserving sign-ins and confirming PIN removal |
 | `npm run test:categories` | Grouping, drag order and the smallest window |
 | `npm run test:workspaces` | App visibility, workspaces, preferences and switching |
+| `npm run test:memory` | On-demand loading, releasing background pages, canceling sleep, and restoring storage and zoom |
 | `npm run test:updates` | Update button layout, deferral, download and restart confirmations in an offline test window |
 | `npm run test:prompts` | In-app linking help, login reset and simulated media permissions, including keyboard dismissal and native view visibility |
 | `npm run test:focus` | Mode picker, keyboard input, Do Not Disturb, Focus and restoring tabs and alerts |

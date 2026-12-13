@@ -7,6 +7,7 @@ const renderPrompt = (() => {
   const accept = byId('accept');
   const apple = window.duo.platform === 'darwin';
   const symbols = {
+    sleep: 'M20.5 14a9 9 0 0 1-10.6-10.6A9 9 0 1 0 20.5 14Z',
     update: 'M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3',
     restart: 'M3 5v6h6M3.5 11a8.5 8.5 0 1 1 1 6',
     send: 'M21 3 3 10l8 3 3 8 7-18Zm0 0L11 13',
@@ -15,7 +16,7 @@ const renderPrompt = (() => {
     media: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 1 1-6 0ZM5 11v1a7 7 0 1 0 14 0v-1m-7 8v3m-3 0h6',
     video: 'M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm12 4 6-4v12l-6-4'
   };
-  const labels = { reset: 'Account settings', send: 'AI message', help: 'Linking help', media: 'App permissions' };
+  const labels = { sleep: 'Memory saver', reset: 'Account settings', send: 'AI message', help: 'Linking help', media: 'App permissions' };
   let currentId, answering;
 
   function helpTopics(shared) {
