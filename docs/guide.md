@@ -6,11 +6,11 @@
 
 ## Install
 
-- **Windows x64** — Download the `Relay-Setup-2.9.10.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
+- **Windows x64** — Download the `Relay-Setup-2.9.11.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
 - **Apple silicon** — [Build the disk image](build.md) on a Mac. Open the resulting DMG and drag Relay into Applications. The default build is unnotarized.
 - **From source** — Run `npm ci` and `npm start` in the repository. This uses a separate development profile. You’ll sign in again even if you use the installed app.
 
-The Windows 2.9.10 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.9.10.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
+The Windows 2.9.11 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.9.11.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
 
 ## Updates
 
@@ -33,14 +33,14 @@ Open a tab to connect its service. Use the gear to bring back any apps that are 
 | App | First sign-in |
 | --- | --- |
 | Personal and Business WhatsApp | On your phone, open **Linked devices → Link a device**. Scan the Personal tab with WhatsApp and the Business tab with WhatsApp Business. |
-| Messenger and Instagram | Use your Facebook or Instagram account. Messenger opens Facebook Messages. |
-| LinkedIn | Use your LinkedIn email and password. Third-party sign-in buttons leave the tab. |
+| Messenger and Instagram | Use your Facebook or Instagram account. Messenger opens Facebook Messages. The footer arrows take you back from a Facebook or Instagram page you opened. |
+| LinkedIn | Use your LinkedIn email and password. Third-party sign-in buttons leave the tab. The footer arrows go back and forward. |
 | Telegram | Scan the QR code from **Settings → Devices → Add Device** on your phone, or use your phone number. |
 | Discord | Enter your email and password or scan the QR code with Discord on your phone. |
 | Gmail and YouTube | Install Chrome. On Windows, Relay docks Chrome inside its window. On Mac, these apps open in separate Chrome windows. |
 | Yahoo Mail and Outlook | Use your Yahoo email and password or your personal or Microsoft 365 Outlook account. |
-| Amazon Shopping | Sign in to Amazon.com. Use the footer arrows or **Alt+← / →** to move between pages. Other Amazon services open in your browser. |
-| Twitch and Kick | Watch without signing in or enter the service’s own username and password. |
+| Amazon Shopping | Sign in to Amazon.com. Use the footer arrows to move between pages. Other Amazon services open in your browser. |
+| Twitch and Kick | Watch without signing in or enter the service’s own username and password. The footer arrows go back and forward between streams. |
 
 Gmail and YouTube normally use your existing Chrome sign-in in the installed Windows app. Once you enable PINs, each Relay profile gets its own Chrome folder. You may need to sign in again. Relay can’t reset these two Chrome logins. Gmail’s own notification settings apply.
 
@@ -108,6 +108,7 @@ For an illustrated frame, choose **Aurora**, **City Lights** or **Orbit** for da
 | Select one of the first nine tabs | Ctrl+1 through Ctrl+9 | ⌘1 through ⌘9 |
 | Next or previous tab | Ctrl+Tab or Ctrl+Shift+Tab | Ctrl+Tab or Ctrl+Shift+Tab |
 | Reload the current tab | Ctrl+R | ⌘R |
+| Back or forward in Amazon, Messenger, Instagram, LinkedIn, Twitch and Kick | Alt+← or Alt+→ | ⌘[ or ⌘] |
 | Zoom in, out or reset | Ctrl+Plus, Ctrl+Minus, Ctrl+0 | ⌘+, ⌘−, ⌘0 |
 | Close Settings | Esc | Esc |
 

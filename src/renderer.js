@@ -104,9 +104,9 @@ function render(next) {
   }
   $('focus-empty').hidden = state.editing || !!active;
   $('reload').disabled = !active;
-  $('shopping-nav').hidden = !state.shopping;
-  $('shopping-back').disabled = !state.shopping?.back;
-  $('shopping-forward').disabled = !state.shopping?.forward;
+  $('site-nav').hidden = !state.browse;
+  $('site-back').disabled = !state.browse?.back;
+  $('site-forward').disabled = !state.browse?.forward;
   // The zoom shows only when the open tab isn't at 100%, with the way back one click away.
   const zoomed = !!state.zoom && state.zoom !== 100;
   $('zoom-control').hidden = !zoomed;
@@ -608,8 +608,11 @@ window.addEventListener('keydown', (event) => {
   else if (state?.editing) run(closeSettings);
 });
 $('reload').addEventListener('click', () => run(() => window.duo.reload()));
-$('shopping-back').addEventListener('click', () => run(() => window.duo.browse(-1)));
-$('shopping-forward').addEventListener('click', () => run(() => window.duo.browse(1)));
+for (const [id, step, name, windows, mac] of [['site-back', -1, 'Back', 'Left', '['], ['site-forward', 1, 'Forward', 'Right', ']']]) {
+  $(id).title = `${name} (${isMac ? '⌘' + mac : 'Alt+' + windows})`;
+  $(id).setAttribute('aria-keyshortcuts', isMac ? `Meta+${mac}` : `Alt+Arrow${windows}`);
+  $(id).addEventListener('click', () => run(() => window.duo.browse(step)));
+}
 for (const [id, step, name, windows, mac] of [
   ['zoom-out', -1, 'Zoom out', 'Ctrl+Minus', '⌘−'],
   ['zoom-in', 1, 'Zoom in', 'Ctrl+Plus', '⌘+'],

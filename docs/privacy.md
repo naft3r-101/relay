@@ -53,7 +53,7 @@ The [packaged app configuration](../package.json) enables cookie encryption and 
 
 The installed Windows app checks [Relay’s public GitHub Releases](https://github.com/naft3r-101/relay/releases) at startup and every six hours, including when running in the tray. When you return to Relay, it also checks if at least 15 minutes have passed since the last check and no update is pending. You can also check manually. GitHub receives normal network information such as the IP address. The updater stores a random identifier in `.updaterId` locally. Relay sends the same fixed staging header for everyone. Update requests do not include your chats, cookies from connected apps, PINs or AI connection tokens.
 
-Relay downloads an installer only after approval. It stores the file in the local updater cache, checks its SHA-512 against the published metadata and asks again before restarting. Versions 2.9.0 through 2.9.10 are unsigned. The integrity check relies on the security of the public GitHub repository and the release files.
+Relay downloads an installer only after approval. It stores the file in the local updater cache, checks its SHA-512 against the published metadata and asks again before restarting. Versions 2.9.0 through 2.9.11 are unsigned. The integrity check relies on the security of the public GitHub repository and the release files.
 
 ## Local integration
 

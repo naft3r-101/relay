@@ -2,13 +2,15 @@
 
 // `hosts` limits navigation and permissions. An entry starting with "." also
 // allows that domain's subdomains (Meta logins move between www, web and m).
+// browse: Back and Forward arrows in the status bar, for sites that open profiles, posts,
+// products or streams in the tab itself (Messenger opens Facebook pages there).
 const ACCOUNTS = Object.freeze([
   Object.freeze({ id: 'personal', label: 'Personal', title: 'Personal WhatsApp', kind: 'whatsapp', brand: '#25d366', url: 'https://web.whatsapp.com/', partition: 'persist:whatsapp-personal', hosts: Object.freeze(['web.whatsapp.com']) }),
   Object.freeze({ id: 'business', label: 'Business', title: 'Business WhatsApp', kind: 'whatsapp', brand: '#25d366', url: 'https://web.whatsapp.com/', partition: 'persist:whatsapp-business', hosts: Object.freeze(['web.whatsapp.com']) }),
   // messenger.com closed in April 2026; Messenger on the web now lives at facebook.com/messages.
-  Object.freeze({ id: 'messenger', label: 'Messenger', title: 'Messenger', kind: 'meta', brand: '#a033ff', countAlerts: true, url: 'https://www.facebook.com/messages/', partition: 'persist:messenger', hosts: Object.freeze(['.facebook.com', '.messenger.com']) }),
-  Object.freeze({ id: 'instagram', label: 'Instagram', title: 'Instagram', kind: 'meta', brand: '#ff0069', countAlerts: true, url: 'https://www.instagram.com/direct/inbox/', partition: 'persist:instagram', hosts: Object.freeze(['.instagram.com', '.facebook.com']) }),
-  Object.freeze({ id: 'linkedin', label: 'LinkedIn', title: 'LinkedIn', kind: 'linkedin', brand: '#0a66c2', countAlerts: true, url: 'https://www.linkedin.com/messaging/', partition: 'persist:linkedin', hosts: Object.freeze(['.linkedin.com']) }),
+  Object.freeze({ id: 'messenger', label: 'Messenger', title: 'Messenger', kind: 'meta', brand: '#a033ff', browse: true, countAlerts: true, url: 'https://www.facebook.com/messages/', partition: 'persist:messenger', hosts: Object.freeze(['.facebook.com', '.messenger.com']) }),
+  Object.freeze({ id: 'instagram', label: 'Instagram', title: 'Instagram', kind: 'meta', brand: '#ff0069', browse: true, countAlerts: true, url: 'https://www.instagram.com/direct/inbox/', partition: 'persist:instagram', hosts: Object.freeze(['.instagram.com', '.facebook.com']) }),
+  Object.freeze({ id: 'linkedin', label: 'LinkedIn', title: 'LinkedIn', kind: 'linkedin', brand: '#0a66c2', browse: true, countAlerts: true, url: 'https://www.linkedin.com/messaging/', partition: 'persist:linkedin', hosts: Object.freeze(['.linkedin.com']) }),
   // Telegram Web A's page title is the open chat's name, so its unread count comes from
   // navigator.setAppBadge instead (badgeUnread; see service-preload.cjs).
   Object.freeze({ id: 'telegram', label: 'Telegram', title: 'Telegram', kind: 'telegram', brand: '#2aabee', countAlerts: true, badgeUnread: true, url: 'https://web.telegram.org/a/', partition: 'persist:telegram', hosts: Object.freeze(['web.telegram.org']) }),
@@ -20,8 +22,8 @@ const ACCOUNTS = Object.freeze([
   // media: for watching, not chatting. These tabs load the first time they are opened (Twitch's and
   // Kick's front pages start playing a stream by themselves), a number in their title isn't unread
   // messages, and assistants can't send there.
-  Object.freeze({ id: 'twitch', label: 'Twitch', title: 'Twitch', kind: 'stream', brand: '#9146ff', media: true, lazy: true, url: 'https://www.twitch.tv/', partition: 'persist:twitch', hosts: Object.freeze(['.twitch.tv']) }),
-  Object.freeze({ id: 'kick', label: 'Kick', title: 'Kick', kind: 'stream', brand: '#53fc19', media: true, lazy: true, url: 'https://kick.com/', partition: 'persist:kick', hosts: Object.freeze(['.kick.com']) }),
+  Object.freeze({ id: 'twitch', label: 'Twitch', title: 'Twitch', kind: 'stream', brand: '#9146ff', browse: true, media: true, lazy: true, url: 'https://www.twitch.tv/', partition: 'persist:twitch', hosts: Object.freeze(['.twitch.tv']) }),
+  Object.freeze({ id: 'kick', label: 'Kick', title: 'Kick', kind: 'stream', brand: '#53fc19', browse: true, media: true, lazy: true, url: 'https://kick.com/', partition: 'persist:kick', hosts: Object.freeze(['.kick.com']) }),
   // Google's refusal covers Gmail too, so it opens in Chrome like YouTube.
   Object.freeze({ id: 'gmail', label: 'Gmail', title: 'Gmail', kind: 'gmail', brand: '#ea4335', docked: process.platform === 'win32', external: process.platform !== 'win32', url: 'https://mail.google.com/mail/', partition: 'persist:gmail', hosts: Object.freeze(['mail.google.com']) }),
   // mail: assistants can read these but not send.
@@ -32,7 +34,7 @@ const ACCOUNTS = Object.freeze([
   // hosts are personal and Microsoft 365 Outlook, their sign-in pages, and their attachments.
   Object.freeze({ id: 'outlook', label: 'Outlook', title: 'Outlook', kind: 'outlook', brand: '#0078d4', mail: true, countAlerts: true, badgeUnread: true, badgeDot: true, url: 'https://outlook.live.com/mail/', signedOut: /^https:\/\/www\.microsoft\.com\/.*outlook/, signIn: 'https://outlook.live.com/mail/?prompt=select_account', partition: 'persist:outlook', hosts: Object.freeze(['outlook.live.com', 'outlook.office.com', 'outlook.office365.com', 'outlook.cloud.microsoft', 'login.live.com', 'account.live.com', 'login.microsoftonline.com', 'login.microsoft.com', 'attachment.outlook.live.net', 'attachments.office.net']) }),
   // The store gets a separate persistent session and only loads when opened.
-  Object.freeze({ id: 'amazon', label: 'Amazon', title: 'Amazon Shopping', kind: 'shopping', brand: '#ff9900', lazy: true, url: 'https://www.amazon.com/', partition: 'persist:amazon', hosts: Object.freeze(['amazon.com', 'www.amazon.com']) })
+  Object.freeze({ id: 'amazon', label: 'Amazon', title: 'Amazon Shopping', kind: 'shopping', brand: '#ff9900', browse: true, lazy: true, url: 'https://www.amazon.com/', partition: 'persist:amazon', hosts: Object.freeze(['amazon.com', 'www.amazon.com']) })
 ]);
 
 // Meta's outbound-link redirectors belong in the user's browser, not inside a tab.

@@ -419,7 +419,7 @@ function setEditing(next, page = settingsPage) {
 function getState() {
   const account = accounts.get(activeId);
   return {
-    shopping: !editing && account?.kind === 'shopping' ? {
+    browse: !editing && account?.browse ? {
       back: canBrowse(account, -1), forward: canBrowse(account, 1)
     } : null,
     appVersion,
@@ -882,9 +882,9 @@ function showAlert(account) {
   alert.show();
 }
 
-// Never step back onto a login reset's blank page or leave the permitted store.
+// Never step back onto a login reset's blank page or leave the account's own site.
 function canBrowse(account, offset) {
-  if (account?.kind !== 'shopping' || !account.ready || ![-1, 1].includes(offset)) return false;
+  if (!account?.browse || !account.ready || ![-1, 1].includes(offset)) return false;
   const history = account.view.webContents.navigationHistory;
   return history.canGoToOffset(offset) &&
     isAccountURL(account, history.getEntryAtIndex(history.getActiveIndex() + offset).url);
@@ -1157,7 +1157,7 @@ function createAccountView(account) {
   });
   // A new page (a reload, or the site loading itself again) may ask for the microphone again.
   contents.on('did-navigate', () => deniedMedia.delete(account.id));
-  if (account.kind === 'shopping') contents.on('did-navigate-in-page', publish);
+  if (account.browse) contents.on('did-navigate-in-page', publish);
   contents.on('did-start-loading', () => { account.loading = true; publish(); });
   contents.on('dom-ready', () => { contents.insertCSS(SCROLLBARS, { cssOrigin: 'user' }).catch(() => {}); });
   const setFullScreen = (fullScreen) => {
@@ -1198,10 +1198,12 @@ function createAccountView(account) {
     else account.clearTimer = setTimeout(() => setUnread(account, 0), UNREAD_CLEAR_DELAY);
   });
   contents.on('before-input-event', (event, input) => {
-    if (account.kind === 'shopping' && account.id === activeId && input.type === 'keyDown' &&
-        input.alt && ['ArrowLeft', 'ArrowRight'].includes(input.key)) {
+    // Chrome's keys: Alt+← / → on Windows, ⌘[ / ⌘] on a Mac, where Option+← / → moves by word as you type.
+    const step = (IS_MAC ? { '[': -1, ']': 1 } : { ArrowLeft: -1, ArrowRight: 1 })[input.key];
+    if (step && account.browse && account.id === activeId && input.type === 'keyDown' &&
+        (IS_MAC ? input.meta && !input.alt : input.alt && !input.control)) {
       event.preventDefault();
-      browse(input.key === 'ArrowLeft' ? -1 : 1);
+      browse(step);
       return;
     }
     if (input.type !== 'keyDown' || !(input.control || input.meta)) return;
