@@ -93,8 +93,8 @@ function createUpdates({ updater, publish, notify, confirm, beforeInstall, sessi
       change(staged ? 'ready' : 'available', result.updateInfo.version);
       if (epoch != null && epoch === session()) notify('Relay ' + state.version + ' is available to download.');
     } catch (error) {
-      if (epoch == null && previous.phase === 'ready') {
-        change('ready', previous.version);
+      if (epoch == null && (previous.phase === 'ready' || previous.phase === 'available')) {
+        change(previous.phase, previous.version);
         return;
       }
       const empty = error.code === 'ERR_UPDATER_NO_PUBLISHED_VERSIONS' || error.message?.includes('No published versions');
@@ -105,8 +105,12 @@ function createUpdates({ updater, publish, notify, confirm, beforeInstall, sessi
   async function act() {
     const epoch = session();
     if (epoch == null || asking) return;
+    if (state.phase === 'idle') return check(epoch);
+    if (state.phase !== 'available' && state.phase !== 'ready') return;
+    // A newer release may have come out since the last check: go straight to it.
+    await check();
+    if (epoch !== session() || asking) return;
     const { phase, version } = state;
-    if (phase === 'idle') return check(epoch);
     if (phase !== 'available' && phase !== 'ready') return;
     asking = true;
     try {

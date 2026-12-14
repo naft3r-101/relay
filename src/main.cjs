@@ -446,6 +446,7 @@ function getState() {
     siteMode: settings.siteMode,
     themeMotion: settings.themeMotion,
     fullScreenVideo: !!accounts.get(activeId)?.fullScreen,
+    zoom: zoomPercent(),
     groupApps: workspace.groupApps,
     memorySaver: settings.memorySaver,
     backgroundApps: settings.memorySaver && editing && settingsPage === 'apps' ? backgroundApps().length : 0,
@@ -1248,6 +1249,15 @@ function adjustZoom(delta) {
   const next = delta === 0 ? 1 : Math.round((contents.getZoomFactor() + delta) * 10) / 10;
   contents.setZoomFactor(Math.min(2, Math.max(0.5, next)));
   queueSave();
+  publish();
+}
+
+// The open tab's zoom in percent, for the status bar and the menu. Chrome keeps its own zoom.
+function zoomPercent() {
+  const account = accounts.get(activeId);
+  const contents = account?.view?.webContents;
+  if (editing || !contents || contents.isDestroyed() || account.docked) return null;
+  return Math.round(contents.getZoomFactor() * 100);
 }
 
 function showHelp() {
@@ -1660,13 +1670,14 @@ function showMenu() {
   const label = accounts.get(activeId)?.label;
   // Chrome zooms its own pages (Ctrl and the wheel), and its login is the user's everyday one.
   const ours = !!label && !accounts.get(activeId).docked;
+  const zoom = zoomPercent();
   Menu.buildFromTemplate([
     { label: `Reload ${label || 'tab'}`, enabled: !!label, accelerator: 'CmdOrCtrl+R', click: reloadAccount },
     { label: 'Linking help', click: showHelp },
     { type: 'separator' },
     { label: 'Zoom in', enabled: ours, accelerator: 'CmdOrCtrl+Plus', click: () => adjustZoom(0.1) },
     { label: 'Zoom out', enabled: ours, accelerator: 'CmdOrCtrl+-', click: () => adjustZoom(-0.1) },
-    { label: 'Actual size', enabled: ours, accelerator: 'CmdOrCtrl+0', click: () => adjustZoom(0) },
+    { label: zoom && zoom !== 100 ? `Actual size, 100% (now ${zoom}%)` : 'Actual size, 100%', enabled: ours, accelerator: 'CmdOrCtrl+0', click: () => adjustZoom(0) },
     { type: 'separator' },
     { label: 'Move tab left', enabled: !!label && tabOrder()[0] !== activeId, click: () => moveActiveTab(-1) },
     { label: 'Move tab right', enabled: !!label && tabOrder().at(-1) !== activeId, click: () => moveActiveTab(1) },
@@ -2032,6 +2043,7 @@ function registerIPC() {
   });
   handle('duo:reload', reloadAccount);
   handle('duo:browse', browse);
+  handle('duo:zoom', (step) => { if ([-1, 0, 1].includes(step)) adjustZoom(step / 10); });
   handle('duo:help', showHelp);
   handle('duo:menu', showMenu);
   handle('duo:tip', showTip);

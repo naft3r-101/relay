@@ -31,6 +31,7 @@ if (location.pathname.endsWith('/locked.html')) {
     chooseMode: (mode, focus) => ipcRenderer.send('duo:mode-choice', mode, focus),
     reload: () => ipcRenderer.invoke('duo:reload'),
     browse: (offset) => ipcRenderer.invoke('duo:browse', offset),
+    zoom: (step) => ipcRenderer.invoke('duo:zoom', step),
     help: () => ipcRenderer.invoke('duo:help'),
     menu: () => ipcRenderer.invoke('duo:menu'),
     tabMenu: (id) => ipcRenderer.invoke('duo:tab-menu', id),

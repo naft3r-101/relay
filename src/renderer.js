@@ -107,6 +107,14 @@ function render(next) {
   $('shopping-nav').hidden = !state.shopping;
   $('shopping-back').disabled = !state.shopping?.back;
   $('shopping-forward').disabled = !state.shopping?.forward;
+  // The zoom shows only when the open tab isn't at 100%, with the way back one click away.
+  const zoomed = !!state.zoom && state.zoom !== 100;
+  $('zoom-control').hidden = !zoomed;
+  if (zoomed) {
+    $('zoom-level').textContent = `${state.zoom}%`;
+    $('zoom-out').disabled = state.zoom <= 50;
+    $('zoom-in').disabled = state.zoom >= 200;
+  }
   tablist.hidden = !order.length;
   const title = $('active-title');
   const name = state.editing ? $('settings-title').textContent : active?.title || 'Focus';
@@ -602,6 +610,14 @@ window.addEventListener('keydown', (event) => {
 $('reload').addEventListener('click', () => run(() => window.duo.reload()));
 $('shopping-back').addEventListener('click', () => run(() => window.duo.browse(-1)));
 $('shopping-forward').addEventListener('click', () => run(() => window.duo.browse(1)));
+for (const [id, step, name, windows, mac] of [
+  ['zoom-out', -1, 'Zoom out', 'Ctrl+Minus', '⌘−'],
+  ['zoom-in', 1, 'Zoom in', 'Ctrl+Plus', '⌘+'],
+  ['zoom-reset', 0, 'Back to the default size', 'Ctrl+0', '⌘0']
+]) {
+  $(id).title = `${name} (${isMac ? mac : windows})`;
+  $(id).addEventListener('click', () => run(() => window.duo.zoom(step)));
+}
 $('retry').addEventListener('click', () => run(() => window.duo.reload()));
 $('help').addEventListener('click', () => run(() => window.duo.help()));
 $('menu').addEventListener('click', () => run(() => window.duo.menu()));

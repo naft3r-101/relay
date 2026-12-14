@@ -117,6 +117,27 @@ test('download and restart each require approval and settings are saved before i
   assert.deepEqual(log.slice(1), ['download?', 'download?', 'download', 18, 'restart?', 'restart?', 'saved', [true, true]]);
 });
 
+test('a release published after the last check is installed instead, skipping the older one', async t => {
+  const { updater, updates, log } = await fixture(t);
+  const newer = (v) => async () => ({ isUpdateAvailable: true, updateInfo: { tag: 'v' + v, version: v, files: [{ ...file, url: 'Relay-Setup-' + v + '.exe' }] } });
+  await updates.act();
+  assert.deepEqual([updates.state.phase, updates.state.version], ['available', '3.0.0']);
+  // 3.0.1 comes out before the user clicks Download: it downloads 3.0.1, never 3.0.0.
+  updater.checkForUpdates = newer('3.0.1');
+  await updates.act();
+  assert.deepEqual([updates.state.phase, updates.state.version], ['ready', '3.0.1']);
+  // 3.0.2 comes out before the user clicks Restart: it asks to download 3.0.2 instead of installing 3.0.1.
+  updater.checkForUpdates = newer('3.0.2');
+  await updates.act();
+  assert.deepEqual([updates.state.phase, updates.state.version], ['ready', '3.0.2']);
+  assert.ok(!log.some(entry => Array.isArray(entry)), 'nothing was installed yet');
+  // Offline at click time: keep the update already found and carry on.
+  updater.checkForUpdates = async () => { throw Error('offline'); };
+  await updates.act();
+  assert.equal(updates.state.phase, 'installing');
+  assert.deepEqual(log.slice(1), ['download?', 'download', 18, 'download?', 'download', 18, 'restart?', 'saved', [true, true]]);
+});
+
 test('a lock or profile switch during approval cancels the action', async t => {
   let current = 0;
   const { updates, log } = await fixture(t, {

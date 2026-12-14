@@ -110,6 +110,16 @@
 #shopping-nav button:enabled:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
 #shopping-nav button:disabled { opacity: .38; }
 #shopping-nav svg { width: 16px; height: 16px; stroke-width: 2; }
+#zoom-control { display: flex; align-items: center; gap: 2px; color: var(--ink); }
+#zoom-control button {
+  display: grid; place-items: center; min-width: 24px; height: 22px; padding: 0 7px;
+  border: 0; border-radius: 6px; background: transparent; color: inherit; font-weight: 600;
+}
+#zoom-control button:enabled:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+#zoom-control button:disabled { opacity: .38; }
+#zoom-control svg { width: 14px; height: 14px; stroke-width: 2; }
+#zoom-level { min-width: 34px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+#zoom-reset { margin-left: 4px; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent); }
 .settings nav {
   --page-width: 136px;
   position: relative;
