@@ -110,5 +110,6 @@ test('sites get only permissions needed for messaging', () => {
   assert.ok(isAllowedPermission('persistent-storage'));
   assert.equal(isAllowedPermission('geolocation'), false);
   assert.equal(isAllowedPermission('openExternal'), false);
-  assert.equal(isAllowedPermission('display-capture'), false);
+  // Allowed only so Relay's screen picker can be asked; the picker decides what is shared.
+  assert.ok(isAllowedPermission('display-capture'));
 });

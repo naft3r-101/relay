@@ -40,7 +40,7 @@ Run `npm test` for the unit suite. The following tests launch Electron with temp
 
 | Command | Coverage |
 | --- | --- |
-| `npm run test:ai` | Local MCP tools, app permissions, simulated sends, lock and profile isolation |
+| `npm run test:ai` | Simulated client setup and sign-in, local MCP tools, app permissions, simulated sends, lock and profile isolation |
 | `npm run test:people` | Immediate PIN entry, shared profile selection, toolbar lock, keyboard and pointer selection of idle timers, separate profiles and session restoration |
 | `npm run test:recovery` | One-time recovery, resetting a PIN while locked, preserving sign-ins and confirming PIN removal |
 | `npm run test:categories` | Grouping, drag order and the smallest window |

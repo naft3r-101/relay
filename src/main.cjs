@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, WebContentsView, Menu, Notification, Tray, dialog, ipcMain, session, shell, nativeTheme, clipboard, powerMonitor, systemPreferences, globalShortcut } = require('electron');
+const { app, BrowserWindow, WebContentsView, Menu, Notification, Tray, dialog, ipcMain, session, shell, nativeTheme, clipboard, powerMonitor, systemPreferences, globalShortcut, desktopCapturer, screen, webContents } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -13,6 +13,7 @@ const { watchSystemMode } = require('./system-mode.cjs');
 const { createSessionPersistence } = require('./session-persistence.cjs');
 const { selectProfile } = require('./profile.cjs');
 const ai = require('./ai-access.cjs');
+const assistant = require('./ai-connect.cjs');
 const { createUpdates, installedUpdater } = require('./updates.cjs');
 const { createPrompts } = require('./prompts.cjs');
 const { createPeople } = require('./people.cjs');
@@ -128,6 +129,7 @@ const accounts = new Map();
 const configuredSessions = new WeakSet();
 const sessionPersistence = createSessionPersistence();
 let aiBridge;
+let connectingAI;
 let updates;
 let exitFlushPromise;
 let exitFlushed = false;
@@ -959,6 +961,70 @@ function askForMedia(account, types) {
   return answer;
 }
 
+// Screen sharing (Discord's Share Your Screen). Electron has no picker on Windows, so Relay
+// shows its own: the open windows and the screens, with previews that follow them. Only the
+// tab on screen can ask, and nothing is shared until the user picks something. Relay's own
+// window isn't offered; sharing it would show every chat.
+async function shareOptions(found) {
+  const own = win.getMediaSourceId();
+  const sources = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 480, height: 270 }, fetchWindowIcons: true });
+  const displays = screen.getAllDisplays().sort((a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y);
+  const primary = screen.getPrimaryDisplay().id;
+  found.clear();
+  return sources.filter((source) => source.id !== own).map((source) => {
+    found.set(source.id, source);
+    const screenIndex = displays.findIndex((display) => String(display.id) === source.display_id);
+    const display = displays[screenIndex];
+    const name = !source.id.startsWith('screen:') ? source.name
+      : display ? `Screen ${screenIndex + 1} · ${display.size.width} × ${display.size.height}${display.id === primary ? ' · main' : ''}` : source.name;
+    return {
+      id: source.id, name, screen: source.id.startsWith('screen:'),
+      preview: source.thumbnail.isEmpty() ? '' : `data:image/jpeg;base64,${source.thumbnail.toJPEG(72).toString('base64')}`,
+      icon: source.appIcon && !source.appIcon.isEmpty() ? source.appIcon.resize({ width: 32 }).toDataURL() : ''
+    };
+  });
+}
+
+// What the user picked, by tab, between the permission step and the share step that follows it.
+const pickedShares = new Map();
+
+// The page's own tab (not a frame inside it), on screen. Resolves with what to share, or null.
+async function pickScreen(id, contents, audio) {
+  const account = accounts.get(id);
+  if (!contents || contents.isDestroyed() || contents !== account?.view?.webContents || !isAccountURL(account, contents.getURL()) ||
+      id !== activeId || editing || !win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return null;
+  const found = new Map();
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  contents.on('did-navigate', stop);
+  contents.once('render-process-gone', stop);
+  let refreshing = false;
+  const timer = setInterval(async () => {
+    const current = prompts.current;
+    if (refreshing || current?.kind !== 'share') return;
+    refreshing = true;
+    try { if (prompts.update(current.id, await shareOptions(found))) publish(); }
+    catch { /* The next refresh tries again. */ }
+    finally { refreshing = false; }
+  }, 2000);
+  try {
+    // System sound is a Windows feature; a Mac shares the picture only.
+    const sound = audio && process.platform === 'win32';
+    const answer = await ask({
+      kind: 'share', title: `Choose what to share in ${account.title}`,
+      detail: 'Your choice is shared until you stop sharing in the call.',
+      accept: 'Share', cancel: 'Cancel', sound, options: await shareOptions(found), signal: controller.signal
+    });
+    const source = answer && found.get(answer.choice);
+    if (!source || contents.isDestroyed()) return null;
+    return { video: source, sound: sound && answer.sound };
+  } finally {
+    clearInterval(timer);
+    contents.off('did-navigate', stop);
+    contents.off('render-process-gone', stop);
+  }
+}
+
 function configureSession(ses, account) {
   if (configuredSessions.has(ses)) return;
   configuredSessions.add(ses);
@@ -982,6 +1048,16 @@ function configureSession(ses, account) {
       callback(false);
       return;
     }
+    // Screen sharing asks this first. Picking here means Cancel reaches the page as "not
+    // allowed", as in Chrome; refusing later can only fail it. A Mac answers in the next step.
+    if (permission === 'display-capture' && !IS_MAC) {
+      if (!details.isMainFrame) return callback(false);
+      pickScreen(account.id, contents, details.mediaTypes?.includes('audio')).then((picked) => {
+        if (picked) pickedShares.set(contents.id, { ...picked, at: Date.now() });
+        callback(!!picked);
+      }, () => callback(false));
+      return;
+    }
     if (permission !== 'media') {
       callback(permission !== 'notifications' || canNotify(account.id));
       return;
@@ -989,6 +1065,17 @@ function configureSession(ses, account) {
     const types = (details.mediaTypes || []).filter((type) => type === 'audio' || type === 'video');
     askForMedia(account, types.length ? types : ['audio', 'video']).then(callback, () => callback(false));
   });
+  ses.setDisplayMediaRequestHandler((request, callback) => {
+    const streams = (picked) => picked && { video: picked.video, ...(picked.sound && request.audioRequested ? { audio: 'loopback' } : {}) };
+    const reply = (picked) => { try { if (picked) callback(streams(picked)); else callback(); } catch { /* The page went away. */ } };
+    const contents = request.frame && !request.frame.parent ? webContents.fromFrame(request.frame) : null;
+    const picked = contents && pickedShares.get(contents.id);
+    if (contents) pickedShares.delete(contents.id);
+    if (picked && Date.now() - picked.at < 10000) return reply(picked);
+    if (!IS_MAC) return reply(null);
+    // A Mac before macOS 15; later versions show Apple's own picker and never get here.
+    pickScreen(account.id, contents, request.audioRequested).then(reply, () => reply(null));
+  }, { useSystemPicker: true });
   ses.on('will-download', (_event, item) => {
     if (!isCurrent()) return _event.preventDefault();
     item.setSaveDialogOptions({ title: `Save from ${account.title}` });
@@ -1227,6 +1314,41 @@ async function copyAISetup(key) {
   if (!value) return false;
   await clipboard.writeText(value);
   return true;
+}
+
+async function connectAI(client, login = false) {
+  if (!['claude', 'codex', 'desktop'].includes(client) || connectingAI) return 'failed';
+  const epoch = sessionEpoch;
+  const profile = aiProfile();
+  const current = () => !quitting && !people.locked && epoch === sessionEpoch && profile === aiProfile() &&
+    editing && settingsPage === 'ai' && win && !win.isDestroyed();
+  if (!current()) return 'cancelled';
+  const target = client === 'claude' ? 'claude' : 'codex';
+  const name = target === 'claude' ? 'Claude Code' : 'ChatGPT desktop and Codex';
+  connectingAI = new AbortController();
+  const { signal } = connectingAI;
+  try {
+    if (login) {
+      if (client === 'desktop') return 'failed';
+      return await assistant.authentication(target, { login: true, signal }) === 'signed-in' ? 'signed-in' : 'login-failed';
+    }
+    const outcome = await assistant.connect(target, aiSetup().args, {
+      current,
+      async confirm(previous) {
+        return ask({
+          kind: 'replace', title: 'Replace the existing Relay connection?',
+          detail: name + ' will use this Relay profile for your user account across all projects.',
+          previous, accept: 'Replace', signal
+        });
+      }
+    });
+    // The desktop app has its own session, independent of CLI sign-in.
+    if (client !== 'desktop' && current() && ['saved', 'existing'].includes(outcome) &&
+        await assistant.authentication(target, { signal }) === 'signed-out') return 'signed-out';
+    return outcome;
+  } finally {
+    connectingAI = null;
+  }
 }
 
 function changeAI(field, value) {
@@ -1654,6 +1776,7 @@ function lockRelay(requested) {
   sessionEpoch++;
   prompts.cancelAll();
   restoreSiteFocus = false;
+  connectingAI?.abort();
   win.webContents.send('duo:cover');
   clearTimeout(statusTimer);
   clearTimeout(themeTimer);
@@ -1911,6 +2034,8 @@ function registerIPC() {
   handle('duo:tab-menu', showTabMenu);
   handle('duo:edit', setEditing);
   handle('duo:ai', changeAI);
+  handle('duo:connect-ai', client => connectAI(client));
+  handle('duo:login-ai', client => connectAI(client, true));
   handle('duo:copy-ai', copyAISetup);
   handle('duo:theme', setTheme);
   handle('duo:theme-schedule', setThemeSchedule);
@@ -1959,6 +2084,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on('will-quit', () => {
     clearInterval(idleTimer);
+    connectingAI?.abort();
     updates?.stop();
     stopAI();
     sessionPersistence.stop();

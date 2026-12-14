@@ -26,6 +26,12 @@
 #ai-options label { display: flex; align-items: center; gap: 8px; height: 24px; font-size: 13px; cursor: pointer; }
 #ai-options input { cursor: pointer; width: 15px; height: 15px; margin: 0; accent-color: var(--control); }
 #ai-apps p { margin: 10px 0 16px; font-size: 12px; }
+.ai-connect { display: flex; align-items: center; gap: 14px; margin: 12px 0; }
+#ai #ai-connect { background: var(--control); color: var(--on-control); padding: 8px 16px; white-space: nowrap; }
+#ai #ai-connect:enabled:hover { background: color-mix(in srgb, var(--control) 87%, var(--ink)); }
+#ai #ai-connect:disabled { opacity: .65; cursor: wait; }
+#ai #ai-result { margin: 0; font-size: 12px; color: var(--ink); }
+#ai-manual summary { font-size: 13px; cursor: pointer; font-weight: 550; color: var(--control); width: fit-content; }
 #ai-commands { margin-top: 10px; border-radius: 10px; padding: 2px 6px 2px 12px; background: var(--wash); }
 #ai-commands div { display: flex; align-items: center; gap: 12px; font-size: 12px; min-height: 36px; }
 #ai-commands div + div { border-top: 1px solid var(--edge); }

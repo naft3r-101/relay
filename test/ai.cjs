@@ -59,11 +59,14 @@ async function start() {
   });
 }
 const state = () => page.evaluate(() => window.duo.getState());
-async function answerSend(action) {
+async function expectDialog(title, detail) {
   await page.waitForSelector('#relay-dialog[open]');
-  assert.equal(await page.textContent('#dialog-title'), 'Send a message to Sample on Personal WhatsApp?');
-  assert.equal(await page.textContent('#dialog-detail'), 'Test');
+  assert.equal(await page.textContent('#dialog-title'), title);
+  if (detail !== undefined) assert.equal(await page.textContent('#dialog-detail'), detail);
   assert.equal(await page.evaluate(() => document.activeElement.id), 'dialog-cancel');
+}
+async function answerSend(action) {
+  await expectDialog('Send a message to Sample on Personal WhatsApp?', 'Test');
   if (action === 'cancel') await screenshot('send-prompt');
   if (action === 'lock') return page.evaluate(() => window.duo.lock());
   await page.click('#dialog-' + action);
@@ -110,6 +113,14 @@ async function unlock(name, pin) {
   const { args, codex, claude } = initial.setup;
   assert.match((await call(args)).error, /unlock/);
   assert.equal(await page.locator('#ai-client').evaluate(el => el.value), 'desktop');
+  assert.equal(await page.isVisible('#ai-commands'), false);
+  assert.equal(await page.evaluate(() => window.duo.connectAI('unknown')), 'failed');
+  assert.equal(await page.evaluate(() => window.duo.loginAI('desktop')), 'failed');
+  assert.equal(await app.evaluate(() => globalThis.connection), undefined);
+  await page.click('#ai-connect');
+  await page.waitForSelector('#ai-manual[open]');
+  assert.match(await page.textContent('#ai-result'), /Codex CLI/);
+  assert.deepEqual(await app.evaluate(() => globalThis.connection), { client: 'codex', args });
   await page.click('#ai-commands button:first-of-type >> nth=0');
   assert.equal(await app.evaluate(() => globalThis.copied), args[0]);
   await select('read');
@@ -117,10 +128,41 @@ async function unlock(name, pin) {
   await screenshot('desktop');
   for (const [client, command] of [['claude', claude], ['codex', codex]]) {
     await pickClient(client);
+    await app.evaluate(() => { globalThis.setupResult = 'saved'; });
+    await page.click('#ai-connect');
+    await page.waitForSelector('#ai-result:text("Setup saved")');
+    assert.deepEqual(await app.evaluate(() => globalThis.connection), { client, args });
+    assert.equal(await page.isVisible('#ai-commands'), false);
+    await page.click('#ai-manual summary');
     await page.click('#ai-commands button');
     assert.equal(await app.evaluate(() => globalThis.copied), command);
   }
-  console.log('PASS fresh install off, copy ChatGPT, Codex and Claude setup with a fake clipboard');
+  await pickClient('claude');
+  await app.evaluate(() => { globalThis.setupResult = 'replace'; });
+  await page.click('#ai-connect');
+  await expectDialog('Replace the existing Relay connection?');
+  await page.click('#dialog-cancel');
+  await page.waitForSelector('#ai-result:text("cancelled")');
+  await app.evaluate(() => { globalThis.setupResult = 'saved'; });
+  await pickClient('desktop');
+  await screenshot('connect');
+  await page.click('#ai-connect');
+  await page.waitForSelector('#ai-result:text("Setup saved")');
+  await app.evaluate(() => { globalThis.signedOut = true; });
+  for (const client of ['claude', 'codex']) {
+    await pickClient(client);
+    await page.click('#ai-connect');
+    await page.waitForSelector('#ai-connect:text("Sign in")');
+    assert.equal(await app.evaluate(() => globalThis.loginClient), undefined);
+    if (client === 'claude') await screenshot('login');
+    await page.click('#ai-connect');
+    await page.waitForSelector('#ai-result:text("Signed in")');
+    assert.equal(await app.evaluate(() => globalThis.loginClient), client);
+    await app.evaluate(() => { globalThis.loginClient = undefined; });
+  }
+  await app.evaluate(() => { globalThis.signedOut = false; });
+  await pickClient('desktop');
+  console.log('PASS fresh install off, automatic and manual setup, cancel replacement, explicit CLI login only');
   await page.click('#ai-apps summary');
   await page.uncheck('#ai-options [value=all]');
   await page.check('#ai-options [value=personal]');
@@ -178,6 +220,11 @@ async function unlock(name, pin) {
   const owner = await unlock('Alex', '1234');
   assert.equal(owner.mode, 'off');
   assert.ok(owner.setup.args.includes('--profile=owner'));
+  await pickClient('claude');
+  await page.click('#ai-connect');
+  await page.waitForSelector('#ai-result:text("Setup saved")');
+  assert.deepEqual(await app.evaluate(() => globalThis.connection), { client: 'claude', args: owner.setup.args });
+  assert.equal((await state()).ai.mode, 'off');
   await select('full');
   await screenshot('profile');
   assert.ok((await call(owner.setup.args)).tabs.length);

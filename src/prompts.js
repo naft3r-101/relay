@@ -12,12 +12,132 @@ const renderPrompt = (() => {
     restart: 'M3 5v6h6M3.5 11a8.5 8.5 0 1 1 1 6',
     send: 'M21 3 3 10l8 3 3 8 7-18Zm0 0L11 13',
     reset: 'M10 6H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h5m6-12 5 5-5 5m5-5H9',
+    replace: 'M8 7h13m-4-4 4 4-4 4M16 17H3m4 4-4-4 4-4',
     help: 'M10 13a5 5 0 0 0 7 .1l3-3A5 5 0 0 0 13 3l-2 2m3 6a5 5 0 0 0-7-.1l-3 3A5 5 0 0 0 11 21l2-2',
     media: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 1 1-6 0ZM5 11v1a7 7 0 1 0 14 0v-1m-7 8v3m-3 0h6',
-    video: 'M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm12 4 6-4v12l-6-4'
+    video: 'M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm12 4 6-4v12l-6-4',
+    share: 'M4 4h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm4 17h8m-4-5v5'
   };
-  const labels = { sleep: 'Memory saver', reset: 'Account settings', send: 'AI message', help: 'Linking help', media: 'App permissions' };
+  const labels = { sleep: 'Memory saver', reset: 'Account settings', send: 'AI message', replace: 'AI connection', help: 'Linking help', media: 'App permissions', share: 'Screen sharing' };
   let currentId, answering;
+
+  // The screen-share picker: windows or screens as preview cards, one chosen, then Share.
+  const share = (() => {
+    const panel = byId('share');
+    const list = document.getElementById('share-list');
+    const tabs = [...panel.querySelectorAll('[role="tab"]')];
+    const empty = panel.querySelector('.share-empty');
+    const sound = byId('sound');
+    let options = [], screens = false, chosen = null, typed = '', typedAt = 0;
+    const cards = () => [...list.children];
+
+    function choose(id, focus) {
+      chosen = id;
+      for (const card of cards()) {
+        const on = card.dataset.id === id;
+        card.setAttribute('aria-selected', String(on));
+        card.tabIndex = on ? 0 : -1;
+        if (on && focus) card.focus();
+      }
+      list.tabIndex = chosen ? -1 : 0;
+      accept.disabled = !chosen;
+    }
+    function card(id) {
+      const element = document.createElement('div');
+      element.className = 'share-card';
+      element.setAttribute('role', 'option');
+      element.dataset.id = id;
+      element.tabIndex = -1;
+      element.innerHTML = '<div class="share-preview"><img alt=""></div><div class="share-name"><img class="share-icon" alt=""><span></span></div>';
+      element.onclick = () => choose(id, true);
+      element.ondblclick = () => submit();
+      return element;
+    }
+    function fill(element, option) {
+      const [preview, icon] = element.querySelectorAll('img');
+      for (const [image, src] of [[preview, option.preview], [icon, option.icon]]) {
+        image.hidden = !src;
+        if (src && image.getAttribute('src') !== src) image.src = src;
+      }
+      element.querySelector('span').textContent = option.name;
+      element.title = option.name;
+      element.setAttribute('aria-label', option.name);
+    }
+    function draw() {
+      for (const tab of tabs) {
+        const on = (tab.dataset.screen === 'true') === screens;
+        tab.setAttribute('aria-selected', String(on));
+        tab.tabIndex = on ? 0 : -1;
+      }
+      const shown = options.filter(option => option.screen === screens);
+      const existing = new Map(cards().map(element => [element.dataset.id, element]));
+      // Keep the cards in place (and the focus on them) as the previews refresh.
+      let at = list.firstElementChild;
+      for (const option of shown) {
+        const element = existing.get(option.id) || card(option.id);
+        fill(element, option);
+        if (element === at) at = at.nextElementSibling;
+        else list.insertBefore(element, at);
+      }
+      while (at) { const next = at.nextElementSibling; at.remove(); at = next; }
+      empty.hidden = shown.length > 0;
+      choose(shown.some(option => option.id === chosen) ? chosen : null, false);
+    }
+    function show(nextScreens, focus) {
+      screens = nextScreens;
+      draw();
+      if (focus) tabs.find(tab => tab.getAttribute('aria-selected') === 'true').focus();
+    }
+    function submit() {
+      if (chosen) void answer({ choice: chosen, sound: sound.getAttribute('aria-checked') === 'true' });
+    }
+    for (const tab of tabs) tab.onclick = () => show(tab.dataset.screen === 'true', true);
+    panel.querySelector('[role="tablist"]').onkeydown = event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      show(event.key === 'Home' ? false : event.key === 'End' ? true : !screens, true);
+    };
+    list.onkeydown = event => {
+      const all = cards();
+      if (!all.length) return;
+      const at = all.findIndex(element => element.dataset.id === chosen);
+      const columns = getComputedStyle(list).gridTemplateColumns.split(' ').length;
+      const moves = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns, ArrowUp: -columns };
+      let next;
+      if (event.key in moves) next = at < 0 ? 0 : Math.min(all.length - 1, Math.max(0, at + moves[event.key]));
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = all.length - 1;
+      else if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        if (event.key === 'Enter') submit();
+        else if (at < 0) choose(all[0].dataset.id, true);
+        return;
+      } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        // Type the start of a name to jump to it.
+        typed = (Date.now() - typedAt < 700 ? typed : '') + event.key.toLowerCase();
+        typedAt = Date.now();
+        next = all.findIndex(element => element.title.toLowerCase().startsWith(typed));
+        if (next < 0) return;
+      } else return;
+      event.preventDefault();
+      choose(all[next].dataset.id, true);
+    };
+    sound.onclick = () => sound.setAttribute('aria-checked', String(sound.getAttribute('aria-checked') !== 'true'));
+
+    return {
+      open(prompt) {
+        options = prompt.options;
+        chosen = null;
+        sound.setAttribute('aria-checked', 'false');
+        sound.hidden = !prompt.sound;
+        show(!options.some(option => !option.screen), false);
+      },
+      update(prompt) { options = prompt.options; draw(); },
+      close() { options = []; chosen = null; list.replaceChildren(); sound.hidden = true; },
+      submit,
+      focus() { (list.querySelector('[aria-selected="true"]') || list).focus({ preventScroll: true }); }
+    };
+  })();
 
   function helpTopics(shared) {
     const chrome = apple ? 'Gmail and YouTube open in separate Chrome windows using your Chrome sign-in.'
@@ -54,16 +174,22 @@ const renderPrompt = (() => {
   }
   box.oncancel = event => { event.preventDefault(); void answer(false); };
   byId('close').onclick = cancel.onclick = () => answer(false);
-  accept.onclick = () => answer(true);
+  accept.onclick = () => box.dataset.kind === 'share' ? share.submit() : answer(true);
 
   return prompt => {
-    if (currentId === prompt?.id) return;
+    if (currentId === prompt?.id) {
+      if (prompt?.kind === 'share') share.update(prompt);
+      return;
+    }
     currentId = prompt?.id;
     answering = false;
     if (box.open) box.close();
     byId('detail').textContent = '';
     byId('title').textContent = '';
+    byId('server').querySelector('code').textContent = '';
     byId('help').replaceChildren();
+    share.close();
+    accept.disabled = false;
     if (!prompt) return;
     const { kind, title, detail } = prompt;
     const update = kind === 'update' || kind === 'restart';
@@ -76,8 +202,12 @@ const renderPrompt = (() => {
     byId('detail').textContent = detail;
     box.querySelector('.dialog-info').hidden = kind !== 'update';
     byId('size').textContent = kind === 'update' ? prompt.size + ' MB' : '';
+    byId('server').hidden = kind !== 'replace';
+    if (kind === 'replace') byId('server').querySelector('code').textContent = prompt.previous;
     byId('help').hidden = kind !== 'help';
     if (kind === 'help') byId('help').replaceChildren(...helpTopics(prompt.shared));
+    byId('share').hidden = kind !== 'share';
+    if (kind === 'share') share.open(prompt);
     const icon = accept.querySelector('svg');
     icon.toggleAttribute('hidden', !update && kind !== 'send');
     icon.querySelector('path').setAttribute('d', symbols[kind]);
@@ -85,7 +215,8 @@ const renderPrompt = (() => {
     cancel.textContent = prompt.cancel || 'Cancel';
     cancel.hidden = kind === 'help';
     box.showModal();
-    (cancel.hidden ? accept : cancel).focus({ preventScroll: true });
+    if (kind === 'share') share.focus();
+    else (cancel.hidden ? accept : cancel).focus({ preventScroll: true });
     box.querySelector('.dialog-body').scrollTop = 0;
   };
 })();

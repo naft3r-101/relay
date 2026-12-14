@@ -201,6 +201,7 @@ const renderSessions = (() => {
     quick.querySelector('span').textContent = current?.name || '';
     quick.title = 'Lock Relay (' + (apple ? '⌘' : 'Ctrl') + '+Shift+L)';
     toolbar.title = current ? quick.title : 'Set up a PIN and auto-lock';
+    toolbar.classList.toggle('has-pin', !!current);
     toolbar.setAttribute('aria-label', current ? 'Lock Relay' : 'Set up a PIN and auto-lock');
     if (current) toolbar.setAttribute('aria-keyshortcuts', (apple ? 'Meta' : 'Control') + '+Shift+L');
     else toolbar.removeAttribute('aria-keyshortcuts');

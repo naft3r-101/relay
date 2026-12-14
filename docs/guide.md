@@ -6,11 +6,11 @@
 
 ## Install
 
-- **Windows x64** — Download the `Relay-Setup-2.9.7.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
+- **Windows x64** — Download the `Relay-Setup-2.9.8.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
 - **Apple silicon** — [Build the disk image](build.md) on a Mac. Open the resulting DMG and drag Relay into Applications. The default build is unnotarized.
 - **From source** — Run `npm ci` and `npm start` in the repository. This uses a separate development profile. You’ll sign in again even if you use the installed app.
 
-The Windows 2.9.7 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.9.7.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
+The Windows 2.9.8 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.9.8.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
 
 ## Updates
 
@@ -135,24 +135,31 @@ Downloads use a normal Save dialog. Links open in your default browser.
 
 The first time a tab requests the microphone or camera, Relay brings up the window and asks for permission. **Allow** is saved for that tab across restarts. **Don’t allow** lasts until you reload the tab. **Reset login** forgets the tab’s answer.
 
+On Windows, sharing your screen in a call (in Discord, for example) opens Relay’s picker. Choose a window under **Applications** or a monitor under **Entire Screen**, then select **Share**. Turn on **Share computer sound** to include what your computer plays. **Cancel** or **Esc** shares nothing. Relay asks every time and lists every window except its own. Stop sharing from the call.
+
 ## AI access
 
 ChatGPT desktop, Codex and Claude Code can use the same [local MCP server](../mcp/server.mjs). You can use any one of them. Install [Node.js](https://nodejs.org/) 22.12 or later on the computer running Relay and make sure the command `node` is available.
 
 1. Open **Settings → AI access** and expand **Allowed apps**. Choose which apps to share. This selection applies across workspaces. An app must also appear on your current bar.
 2. Choose **Read only** to list tabs and summarize what they currently show, including background tabs. Choose **Full access** to open chats or send messages. Relay asks for approval in its own window before each send.
-3. Under **Connect an assistant**, select your client. The menu changes the instructions. All clients connected to this profile share the same permissions.
-4. After setup, try asking “Which Relay tabs have unread messages?” Select the AI indicator at the bottom of Relay to change access or turn it **Off**.
+3. Under **Connect an assistant**, choose **ChatGPT desktop**, **Codex CLI** or **Claude Code** and click **Connect**. Relay uses the installed client to save this profile’s local connection for your operating system account. It asks before replacing an older Relay connection. All clients connected to the profile share its permissions.
+4. If Relay offers **Sign in to Claude Code** or **Sign in to Codex**, click it and finish in your browser. Your assistant handles the login. If you use ChatGPT desktop, sign in directly in the app.
+5. Restart the assistant or its MCP server. Keep Relay unlocked and try asking “Which Relay tabs have unread messages?” Select the AI indicator at the bottom of Relay to change access or turn it **Off**.
 
 ### ChatGPT desktop
 
-In a desktop client with local computer access, open **Settings → MCP servers → Add server**. Choose **STDIO**. Enter `relay` as the name and `node` as the command. Copy each argument from Relay into a separate argument field, in order, without adding quotes. Save and restart the server. Type `/mcp` to check the connection. See [OpenAI’s local MCP setup](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
+ChatGPT desktop and Codex share [MCP settings on the same local host](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#connect-an-existing-mcp-server). Connect once for both. In ChatGPT, open **Settings → MCP servers** and restart `relay`. Type `/mcp` to check the connection.
+
+If you don’t have Codex CLI, expand **Manual setup** in Relay. In ChatGPT desktop with local computer access, open **Settings → MCP servers → Add server**. Choose **STDIO**. Enter `relay` as the name and `node` as the command. Copy each argument from Relay into a separate argument field, in order, without adding quotes. Save and restart the server.
 
 This setup needs a local client. ChatGPT in a browser can’t start Relay’s local process. Keep the connection private and never post the token file online.
 
 ### Codex CLI or Claude Code
 
-Select the matching client in Relay, copy the command and run it in PowerShell on Windows or Terminal on macOS. Restart your assistant. ChatGPT desktop and Codex can share a configuration, so check for an existing `relay` entry before adding another one. Update that entry’s arguments if you change profiles or move the app. Existing Claude Code setups can keep their current path when using an unprotected profile.
+**Connect** uses your installed CLI. [Claude Desktop’s local Code tab](https://code.claude.com/docs/en/desktop#mcp-servers-from-the-claude-desktop-chat-app) also reads the Claude Code user configuration. If you switch Relay profiles or move the app, click **Connect** again and check the replacement prompt. If a customized or unrelated `relay` entry needs review, check the existing settings before adding anything.
+
+For **Manual setup**, copy the command and run it in PowerShell on Windows or Terminal on macOS. Restart your assistant. Older versions of Relay used bare `claude` and `codex` commands. If Windows PowerShell blocks an npm `.ps1` launcher, use `claude.cmd` or `codex.cmd` for that installation. You can leave the execution policy unchanged.
 
 ### Profiles and permissions
 

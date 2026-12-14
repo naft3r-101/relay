@@ -98,3 +98,27 @@ test('locking cancels every prompt without flashing pending ones or accepting a 
   prompts.answer(prompts.current.id, false);
   assert.equal(await next, false);
 });
+
+test('a picker answers only with one of its current options, and sound only when set to true', async () => {
+  const { prompts } = fixture();
+  const options = [{ id: 'screen:1:0' }, { id: 'window:2:0' }];
+  for (const answer of [true, 'window:2:0', {}, { choice: 'window:9:0' }, { choice: ['window:2:0'] }]) {
+    const result = prompts.ask({ kind: 'share', options });
+    prompts.answer(prompts.current.id, answer);
+    assert.equal(await result, false);
+  }
+  const picked = prompts.ask({ kind: 'share', options });
+  const { id } = prompts.current;
+  assert.equal(prompts.update(id + 1, [{ id: 'window:3:0' }]), false);
+  assert.equal(prompts.update(id, [...options, { id: 'window:3:0' }]), true);
+  prompts.answer(id, { choice: 'window:3:0', sound: 'yes', extra: 1 });
+  assert.deepEqual(await picked, { choice: 'window:3:0', sound: false });
+  const withSound = prompts.ask({ kind: 'share', options });
+  prompts.answer(prompts.current.id, { choice: 'screen:1:0', sound: true });
+  assert.deepEqual(await withSound, { choice: 'screen:1:0', sound: true });
+  // Plain prompts have no options to update.
+  const media = prompts.ask({ kind: 'media' });
+  assert.equal(prompts.update(prompts.current.id, options), false);
+  prompts.answer(prompts.current.id, { choice: 'screen:1:0' });
+  assert.equal(await media, false);
+});

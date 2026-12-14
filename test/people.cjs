@@ -85,6 +85,17 @@ async function checkTimer(selector, file) {
   assert.equal(await picker.evaluate(el => el.value), '300');
   assert.equal((await state()).settingsPage, 'sessions');
 }
+async function checkToolbarLock(protectedProfile) {
+  const button = page.locator('#toolbar-lock');
+  assert.equal(await button.innerText(), protectedProfile ? 'Lock' : 'Set PIN');
+  assert.equal(await button.locator('.closed-shackle').isVisible(), protectedProfile);
+  assert.equal(await button.locator('.open-shackle').isVisible(), !protectedProfile);
+  const style = await button.evaluate(el => {
+    const css = getComputedStyle(el);
+    return [css.appearance, css.webkitAppRegion, css.borderTopWidth];
+  });
+  assert.deepEqual(style, ['none', 'no-drag', '0px']);
+}
 async function locked() {
   await page.waitForURL('**/locked.html');
   await page.waitForSelector('#choices button');
@@ -141,6 +152,7 @@ async function enter(name,pin,old,setupIdle) {
   await start();
   await ready();
   await site("localStorage.setItem('person','first')");
+  await checkToolbarLock(false);
   await page.click('#toolbar-lock');
   await page.waitForSelector('#sessions #setup-idle-seconds');
   assert.equal(await page.locator('#setup-idle-seconds').evaluate(el => el.value), '300');
@@ -176,6 +188,7 @@ async function enter(name,pin,old,setupIdle) {
   assert.equal(await site("localStorage.getItem('person')"),'first');
   console.log('PASS first person keeps the original session, wrong PIN rejected, locked window has zero child views');
   assert.equal((await state()).sessions.idle,120);
+  await checkToolbarLock(true);
   await page.click('#toolbar-lock');
   await locked();
   await unlock('0123');

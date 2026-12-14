@@ -41,7 +41,10 @@ function setup(script, profile, dev, windows) {
   if (profile) args.push('--profile=' + profile);
   const quote = s => "'" + s.replaceAll("'", windows ? "''" : "'\\''") + "'";
   const command = 'relay -- node ' + args.map(quote).join(' ');
-  return { args, codex: 'codex mcp add ' + command, claude: 'claude mcp add -s user ' + command };
+  // npm installs .ps1 alongside .cmd. Restricted PowerShell blocks the script,
+  // so ask for an application (also works with a standalone .exe).
+  const launcher = name => windows ? '& (Get-Command ' + name + ' -CommandType Application)[0]' : name;
+  return { args, codex: launcher('codex') + ' mcp add ' + command, claude: launcher('claude') + ' mcp add -s user ' + command };
 }
 
 module.exports = { apps, preferences, change, allows, setup };

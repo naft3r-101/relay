@@ -70,8 +70,9 @@ function unreadFromTitle(title) {
 }
 
 // Camera / microphone use still requires an explicit native permission prompt.
+// Screen sharing (display-capture) shares nothing by itself: Relay's own picker asks what to share.
 function isAllowedPermission(permission) {
-  return ['notifications', 'media', 'fullscreen', 'clipboard-sanitized-write', 'persistent-storage'].includes(permission);
+  return ['notifications', 'media', 'display-capture', 'fullscreen', 'clipboard-sanitized-write', 'persistent-storage'].includes(permission);
 }
 
 module.exports = { ACCOUNTS, isAccountURL, isExternalURL, unreadFromTitle, isAllowedPermission };

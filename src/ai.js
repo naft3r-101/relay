@@ -6,6 +6,9 @@ const renderAI = (() => {
   const clients = { desktop: 'ChatGPT desktop', codex: 'Codex CLI', claude: 'Claude Code' };
   picker.options = Object.entries(clients);
   picker.value = 'desktop';
+  const connect = el('ai-connect');
+  const result = el('ai-result');
+  const manual = el('ai-manual');
   const indicator = el('ai-indicator');
   const modes = [...el('ai-modes').querySelectorAll('button')];
   const options = el('ai-options');
@@ -16,6 +19,7 @@ const renderAI = (() => {
     full: 'Assistants can read tabs and open chats, which may mark them read. Relay asks before each send.'
   };
   let setup;
+  let offerLogin = false;
   function commandRow(label, value, key) {
     const row = document.createElement('div');
     const caption = document.createElement('strong');
@@ -39,6 +43,13 @@ const renderAI = (() => {
     const client = picker.value;
     const desktop = client === 'desktop';
     const shell = window.duo.platform === 'win32' ? 'PowerShell' : 'Terminal';
+    offerLogin = false;
+    connect.textContent = 'Connect';
+    result.textContent = '';
+    manual.open = false;
+    el('ai-scope').textContent = client === 'claude'
+      ? 'Add this profile to Claude Code for all your projects. Claude Code handles sign-in.'
+      : 'Connect this profile to ChatGPT desktop and Codex on this computer. Automatic setup uses Codex CLI.';
     el('ai-how').textContent = desktop
       ? 'In ChatGPT, open Settings → MCP servers → Add server. Choose STDIO, name it relay and enter node as the command. Add each argument separately.'
       : 'With ' + clients[client] + ' installed, run this command in ' + shell + ' and restart your assistant.';
@@ -50,6 +61,36 @@ const renderAI = (() => {
       : 'Requires Node.js. For an existing Relay connection, update its arguments instead of adding it twice.';
   }
   picker.addEventListener('change', instructions);
+  connect.addEventListener('click', async () => {
+    const client = picker.value;
+    const cli = client === 'claude' ? 'Claude Code' : 'Codex CLI';
+    const restart = client === 'desktop' ? 'Restart the relay server in ChatGPT settings.' : 'Restart ' + cli + '.';
+    const messages = {
+      saved: 'Setup saved. ' + restart,
+      existing: 'This profile is already set up. ' + restart,
+      'signed-out': 'Relay is set up. Sign in to ' + cli + ' in your browser to finish.',
+      'signed-in': 'Signed in to ' + cli + '. ' + restart,
+      'login-failed': 'Couldn’t confirm sign-in. Open ' + cli + ' to finish signing in.',
+      cancelled: 'Setup cancelled.',
+      'missing-node': 'Install Node.js 22.12 or later, then restart Relay.',
+      'missing-cli': client === 'desktop' ? 'Codex CLI wasn’t found. Use manual setup below.' : 'Relay couldn’t find ' + cli + '. Install it or use manual setup.',
+      conflict: 'An existing “relay” entry needs review. Check its settings before making changes.',
+      restored: 'Setup failed. Relay restored your previous Claude Code connection.',
+      'restore-failed': 'Relay couldn’t restore your previous Claude Code entry. Check your MCP settings.',
+      failed: 'Relay couldn’t verify setup. Check your assistant’s MCP settings.'
+    };
+    picker.disabled = connect.disabled = true;
+    connect.textContent = offerLogin ? 'Signing in…' : 'Connecting…';
+    result.textContent = offerLogin ? 'Finish signing in through your browser.' : '';
+    let outcome;
+    try { outcome = await (offerLogin ? window.duo.loginAI(client) : window.duo.connectAI(client)); }
+    catch { outcome = offerLogin ? 'login-failed' : 'failed'; }
+    picker.disabled = connect.disabled = false;
+    offerLogin = outcome === 'signed-out' || outcome === 'login-failed';
+    connect.textContent = offerLogin ? (client === 'claude' ? 'Sign in to Claude Code' : 'Sign in to Codex') : 'Connect';
+    result.textContent = messages[outcome] || messages.failed;
+    manual.open = ['missing-cli', 'missing-node', 'failed', 'restore-failed', 'conflict'].includes(outcome);
+  });
   modes.forEach(button => button.addEventListener('click', () => run(() => window.duo.setAI('mode', button.dataset.mode))));
   options.addEventListener('change', ({ target }) => run(() => target.value === 'all'
     ? window.duo.setAI('all', target.checked) : window.duo.setAI('app', target.value)));

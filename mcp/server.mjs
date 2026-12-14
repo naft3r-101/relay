@@ -74,7 +74,7 @@ const write = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.
 
 async function answer({ id, method, params }) {
   if (method === 'initialize') {
-    return { protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'relay', version: '2.9.7' } };
+    return { protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'relay', version: '2.9.8' } };
   }
   if (method === 'ping') return {};
   if (method === 'tools/list') {

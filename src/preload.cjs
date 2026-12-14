@@ -36,6 +36,8 @@ if (location.pathname.endsWith('/locked.html')) {
     tabMenu: (id) => ipcRenderer.invoke('duo:tab-menu', id),
     edit: (editing, page) => ipcRenderer.invoke('duo:edit', editing, page),
     setAI: (field, value) => ipcRenderer.invoke('duo:ai', field, value),
+    connectAI: client => ipcRenderer.invoke('duo:connect-ai', client),
+    loginAI: client => ipcRenderer.invoke('duo:login-ai', client),
     copyAI: key => ipcRenderer.invoke('duo:copy-ai', key),
     setTheme: (id) => ipcRenderer.invoke('duo:theme', id),
     setThemeSchedule: (schedule) => ipcRenderer.invoke('duo:theme-schedule', schedule),

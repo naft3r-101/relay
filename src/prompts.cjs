@@ -29,7 +29,19 @@ function createPrompts(changed) {
     },
     answer(id, accepted) {
       const first = requests[0];
-      if (first && id === first.content.id) finish(first, accepted === true);
+      if (!first || id !== first.content.id) return;
+      // A picker resolves with one of the options it shows; anything else declines it.
+      const { options } = first.content;
+      if (!options) return finish(first, accepted === true);
+      const chosen = options.some(option => option.id === accepted?.choice);
+      finish(first, chosen ? { choice: accepted.choice, sound: accepted.sound === true } : false);
+    },
+    // New options for the picker on screen (its windows come and go).
+    update(id, options) {
+      const first = requests[0];
+      if (!first?.content.options || first.content.id !== id) return false;
+      first.content.options = options;
+      return true;
     },
     cancelAll() {
       // Drain the queue backwards to avoid briefly exposing the next prompt.

@@ -45,13 +45,15 @@ Relay uses Electron [WebContentsView](https://www.electronjs.org/docs/latest/api
 
 The first microphone or camera request displays a native permission prompt. Relay stores an approval for that tab in `settings.json`. A denial lasts until the tab reloads. Resetting the login also resets the tab’s media permission.
 
+On Windows, every screen sharing request opens Relay’s picker. Only the tab on screen can ask, and only while Relay’s window is open. Relay declines requests from background tabs, minimized windows and embedded frames. The page receives only the window or screen you choose, plus computer sound if you turn it on. Window previews stay in Relay’s own window, and Relay saves no answer.
+
 The [packaged app configuration](../package.json) enables cookie encryption and archive integrity checks. It disables Node environment overrides and inspector flags. The installed app rejects remote debugging flags at startup. Cookie encryption does not cover all site data, such as WhatsApp’s IndexedDB storage.
 
 ## Windows update checks
 
 The installed Windows app checks [Relay’s public GitHub Releases](https://github.com/naft3r-101/relay/releases) at startup and every six hours, including when running in the tray. When you return to Relay, it also checks if at least 15 minutes have passed since the last check and no update is pending. You can also check manually. GitHub receives normal network information such as the IP address. The updater stores a random identifier in `.updaterId` locally. Relay sends the same fixed staging header for everyone. Update requests do not include your chats, cookies from connected apps, PINs or AI connection tokens.
 
-Relay downloads an installer only after approval. It stores the file in the local updater cache, checks its SHA-512 against the published metadata and asks again before restarting. Versions 2.9.0 through 2.9.7 are unsigned. The integrity check relies on the security of the public GitHub repository and the release files.
+Relay downloads an installer only after approval. It stores the file in the local updater cache, checks its SHA-512 against the published metadata and asks again before restarting. Versions 2.9.0 through 2.9.8 are unsigned. The integrity check relies on the security of the public GitHub repository and the release files.
 
 ## Local integration
 
@@ -62,6 +64,10 @@ Relay downloads an installer only after approval. It stores the file in the loca
 - **Full access** also lets clients open conversations or links inside an allowed site. This can mark messages read. A separate Relay prompt asks you to review the recipient, app and text before each send. Cancel if you did not request it.
 
 The [connector](../mcp/server.mjs) runs locally. Your assistant may send tool results to its provider and retain them in conversation history. Turning access off cannot retract data already shared. Treat messages and page text as untrusted content. Relay never needs your AI provider’s API key.
+
+**Connect** checks the existing `relay` entry in Claude Code’s user configuration or through Codex CLI. The installed client saves the local command and profile arguments across projects. ChatGPT desktop shares this connection with Codex on the same local host. Turning access off stops the service and leaves the registration in place.
+
+For CLI connections, Relay checks the client’s sign-in status. Choosing **Sign in** starts the client’s own browser flow. Relay checks only the exit codes of the login and status commands. It does not receive the browser callback or store your assistant credentials.
 
 All connected clients share one profile’s permissions. Relay checks the current profile and allowed tabs on each request. Unlocking a different PIN profile requires its own connection arguments. Relay rotates a local token on startup, unlock and permission changes. It stores this token in `claude-door.json` for unprotected profiles or `ai-door-<profile>.json` for PIN profiles. The service checks the token and request host and rejects web requests carrying an Origin header.
 

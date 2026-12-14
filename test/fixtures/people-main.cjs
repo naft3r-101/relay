@@ -45,6 +45,17 @@ require('../../src/chrome-dock.cjs').createDocks = () => ({
   finish: async () => {}
 });
 require('../../src/chrome-window.cjs').openInChrome = async () => false;
+// Keep even a manual preview disconnected from the user's actual assistants.
+require('../../src/ai-connect.cjs').connect = async (client, args, { current, confirm }) => {
+  if (!current()) throw Error('Expected an unlocked AI access screen');
+  globalThis.connection = { client, args };
+  if (globalThis.setupResult === 'replace') return await confirm(args[0]) ? 'saved' : 'cancelled';
+  return globalThis.setupResult || 'missing-cli';
+};
+require('../../src/ai-connect.cjs').authentication = async (client, { login }) => {
+  if (login) globalThis.loginClient = client;
+  return globalThis.signedOut && !login ? 'signed-out' : 'signed-in';
+};
 shell.openExternal = async () => {};
 shell.openPath = async () => '';
 if (demo) {

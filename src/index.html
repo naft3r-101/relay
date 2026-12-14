@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
     <title>Relay</title>
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="themes.css" />
@@ -32,7 +32,12 @@
           <span aria-live="polite"></span>
         </button>
         <button id="toolbar-lock" aria-label="Set up a PIN">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path class="open-shackle" d="M5 7V4.5a3 3 0 0 1 6-.5"/>
+            <path class="closed-shackle" d="M5 7V4.5a3 3 0 0 1 6 0V7"/>
+            <rect x="2.75" y="6.75" width="10.5" height="7.5" rx="2"/>
+            <path d="M8 10v1.25"/>
+          </svg>
           <span>Set PIN</span>
         </button>
       </div>
@@ -132,11 +137,19 @@
             </details>
             <div class="ai-row">
               <h2>Connect an assistant</h2>
-              <relay-picker id="ai-client" label="Setup instructions for"></relay-picker>
+              <relay-picker id="ai-client" label="Assistant"></relay-picker>
             </div>
-            <p id="ai-how"></p>
-            <div id="ai-commands"></div>
-            <p id="ai-note"></p>
+            <p id="ai-scope"></p>
+            <div class="ai-connect">
+              <button id="ai-connect" aria-describedby="ai-scope">Connect</button>
+              <p id="ai-result" role="status"></p>
+            </div>
+            <details id="ai-manual">
+              <summary>Manual setup</summary>
+              <p id="ai-how"></p>
+              <div id="ai-commands"></div>
+              <p id="ai-note"></p>
+            </details>
             <p id="ai-privacy">All connected assistants share this profile’s permissions. Your assistant may send what it reads to its AI provider. Locking Relay pauses access.</p>
           </section>
           <section id="sessions" aria-label="Sessions" hidden>
@@ -346,10 +359,28 @@
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 2h7v7H2zm9 0h7v7h-7zM2 11h7v7H2zm9 0h7v7h-7z"/></svg>
           Windows <span id="dialog-size"></span>
         </div>
-
+        <div id="dialog-server" hidden>Current server<code dir="auto"></code></div>
         <div id="dialog-help" hidden></div>
+        <div id="dialog-share" hidden>
+          <div class="share-tabs" role="tablist" aria-label="What to share">
+            <button type="button" role="tab" id="share-tab-windows" aria-controls="share-list" data-screen="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm-1 4h18"/></svg>
+              Applications
+            </button>
+            <button type="button" role="tab" id="share-tab-screens" aria-controls="share-list" data-screen="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm4 17h8m-4-5v5"/></svg>
+              Entire Screen
+            </button>
+          </div>
+          <div id="share-list" class="share-list" role="listbox" tabindex="0"></div>
+          <p class="share-empty" hidden>Nothing to show here.</p>
+        </div>
       </div>
       <div class="dialog-actions">
+        <button type="button" id="dialog-sound" class="dialog-switch" role="switch" aria-checked="false" hidden>
+          <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+          Share computer sound
+        </button>
         <button type="button" id="dialog-cancel" class="dialog-cancel" autofocus>Cancel</button>
         <button type="button" id="dialog-accept" class="dialog-accept">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg>
