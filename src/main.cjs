@@ -552,6 +552,10 @@ function layoutViews() {
   const card = cardBounds();
   for (const account of accounts.values()) {
     if (!account.view) continue;
+    // A page left full screen in a tab the user switched away from keeps the window full screen.
+    if (account.fullScreen && account.id !== activeId) {
+      account.view.webContents.executeJavaScript('document.fullscreenElement && document.exitFullscreen()').catch(() => {});
+    }
     // A site showing something full screen (a Twitch stream) gets the whole window.
     account.view.setBounds(account.fullScreen ? { x: 0, y: 0, width, height }
       : card);
