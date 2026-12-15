@@ -3,7 +3,7 @@
 // YouTube and Gmail in Chrome windows inside Relay's (Windows only). Opens windows on the second
 // screen when there is one. A Chrome with a throwaway profile and a page of its own already open
 // stands in for the user's everyday Chrome, which this never touches. It never signs in.
-const { _electron: electron } = require('playwright-core');
+const { _electron: electron, chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs/promises');
@@ -61,10 +61,15 @@ const look = () => application.evaluate(({ BrowserWindow, screen }, { folder, li
   const [width, height] = win.getContentSize();
   const card = screen.dipToScreenRect(win, { x: x + 10, y: y + 88, width: width - 20, height: height - 120 });
   const windows = [];
+  const popups = []; // Who owns each of Chrome's visible little windows without a title, such as its link bubble.
   for (let hwnd = 0; message && (hwnd = find(0, hwnd, 'Chrome_WidgetWin_1', null));) {
     const text = new Uint16Array(256);
     const title = String.fromCharCode(...text.subarray(0, getText(hwnd, text, 256)));
-    if (processOf(hwnd) !== processOf(message) || !title) continue;
+    if (processOf(hwnd) !== processOf(message)) continue;
+    if (!title) {
+      if (visible(hwnd)) popups.push(ownerOf(hwnd, 4));
+      continue;
+    }
     const box = {};
     const region = {};
     getRect(hwnd, box);
@@ -74,6 +79,7 @@ const look = () => application.evaluate(({ BrowserWindow, screen }, { folder, li
       inCard: box.left + region.left === card.x && box.top + region.top === card.y && box.left + region.right === card.x + card.width && box.top + region.bottom === card.y + card.height
     });
   }
+  for (const win of windows) win.popups = popups.filter((owner) => owner === win.hwnd).length;
   return windows;
 }, { folder: path.join(profile, 'chrome'), library: require.resolve('koffi') });
 
@@ -97,7 +103,7 @@ async function main() {
   profile = await fs.mkdtemp(path.join(os.tmpdir(), 'relay-chrome-'));
   const everyday = path.join(profile, 'everyday.html');
   await fs.writeFile(everyday, '<title>Everyday page</title>');
-  everydayChrome = spawn(chrome, [`--user-data-dir=${path.join(profile, 'chrome')}`, '--no-first-run', '--no-default-browser-check', everyday], { stdio: 'ignore' });
+  everydayChrome = spawn(chrome, [`--user-data-dir=${path.join(profile, 'chrome')}`, '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', everyday], { stdio: 'ignore' });
   await launch();
   const { others: [mine] } = await until('the everyday Chrome is open', ({ others }) => others.some((win) => win.title.startsWith('Everyday page')));
   // Both at once: each must end up with its own window, and the user's stays alone.
@@ -121,6 +127,21 @@ async function main() {
   await wait(500);
   assert.deepEqual(await shortcuts(), [true, true]);
   console.log('PASS YouTube and Gmail open in the Chrome that is already running, exactly where the open app goes');
+
+  // Chrome shows a hovered link's address in a little window of its own, and keeps it up while it
+  // thinks the pointer is still on the link. It must go when Relay hides the site.
+  const [port] = (await fs.readFile(path.join(profile, 'chrome', 'DevToolsActivePort'), 'utf8')).split('\n');
+  const devtools = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+  const site = devtools.contexts().flatMap((context) => context.pages()).find((tab) => tab.url().includes('youtube.com'));
+  await site.locator('ytd-masthead a#logo').first().hover();
+  await until('the link bubble shows', (seen) => onScreen('youtube')(seen) && seen.docked.find((win) => win.visible).popups);
+  await page.evaluate(() => window.duo.switchAccount('discord'));
+  await until('another app hides the site and its link bubble', (seen) => hidden(seen) && seen.docked.every((win) => !win.popups));
+  await wait(500);
+  assert.ok((await look()).every((win) => !win.popups), 'the link bubble stayed hidden');
+  await page.click('#tab-youtube');
+  await until('YouTube is back', onScreen('youtube'));
+  console.log('PASS the link bubble goes with the site');
 
   for (const step of ['minimize', 'restore', 'maximize', 'unmaximize', 'hide', 'show']) {
     await inMain(step);

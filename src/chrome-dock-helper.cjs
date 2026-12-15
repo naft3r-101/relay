@@ -10,6 +10,11 @@ const path = require('node:path');
 const { owner, folder, ownFolder, radius } = JSON.parse(process.argv[2]);
 const GWLP_HWNDPARENT = -8;
 const GWL_STYLE = -16;
+const GWL_EXSTYLE = -20;
+const GW_OWNER = 4;
+const GW_ENABLEDPOPUP = 6;
+// Clicks go through it.
+const WS_EX_TRANSPARENT = 0x20;
 // Title bar, resize border, minimize and maximize buttons.
 const FRAME_STYLES = 0x00c00000 | 0x00040000 | 0x00020000 | 0x00010000;
 const SWP_NOSIZE = 0x1;
@@ -60,6 +65,7 @@ function windows() {
     exists: user32.func('__stdcall', 'IsWindow', 'bool', [handle]),
     minimized: user32.func('__stdcall', 'IsIconic', 'bool', [handle]),
     visible: user32.func('__stdcall', 'IsWindowVisible', 'bool', [handle]),
+    related: user32.func('__stdcall', 'GetWindow', handle, [handle, 'uint32']),
     dpi: user32.func('__stdcall', 'GetDpiForWindow', 'uint32', [handle]),
     show: user32.func('__stdcall', 'ShowWindow', 'bool', [handle, 'int']),
     position: user32.func('__stdcall', 'SetWindowPos', 'bool', [handle, handle, 'int', 'int', 'int', 'int', 'uint32']),
@@ -169,6 +175,17 @@ function createDock(id) {
     return rect.left <= x && rect.top <= y && rect.right >= x + width && rect.bottom >= y + height;
   }
 
+  // Chrome shows a hovered link's address in a little window of its own, and Windows leaves it up
+  // when the site's window is hidden, or goes with Relay's when it is minimized: it would sit over
+  // Relay's other apps, or the desktop. Only those that clicks go through; Chrome's prompts stay.
+  function hideBubbles() {
+    const { related, find, visible, getLong, show } = windows();
+    if (!related(hwnd, GW_ENABLEDPOPUP)) return; // None up, the usual case.
+    for (let popup = 0; (popup = find(0, popup, 'Chrome_WidgetWin_1', null));) {
+      if (related(popup, GW_OWNER) === hwnd && visible(popup) && Number(getLong(popup, GWL_EXSTYLE)) & WS_EX_TRANSPARENT) show(popup, SW_HIDE);
+    }
+  }
+
   function letGo() {
     clearInterval(timer);
     hwnd = 0;
@@ -183,6 +200,7 @@ function createDock(id) {
       tell(id, { change: 'closed' });
       return;
     }
+    if (!windows().visible(hwnd)) hideBubbles();
     const inFront = windows().foreground() === hwnd;
     const called = inFront && !focused && Date.now() > settled;
     if (inFront !== focused) {
