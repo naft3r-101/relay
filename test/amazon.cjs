@@ -7,8 +7,26 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const { execFile } = require('node:child_process');
 const dir = path.resolve(__dirname, '..');
 const errors = [];
+// One MCP tool call through the real server, against this test's own profile.
+function mcp(profile, name, input) {
+  const lines = [
+    { id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'offline-test', version: '1' } } },
+    { id: 2, method: 'tools/call', params: { name, arguments: input } }
+  ].map(m => JSON.stringify({ jsonrpc: '2.0', ...m })).join('\n') + '\n';
+  return new Promise((resolve, reject) => {
+    const child = execFile(process.execPath, [path.join(dir, 'mcp', 'server.mjs'), '--dev'], {
+      timeout: 18000, windowsHide: true, env: { ...process.env, DUO_DOOR_FILE: '', DUO_TEST_USER_DATA: profile }
+    }, (error, out) => {
+      if (error) return reject(error);
+      const { result } = JSON.parse(out.trim().split('\n').find(line => JSON.parse(line).id === 2));
+      resolve(result.isError ? { error: result.content[0].text } : JSON.parse(result.content[0].text));
+    });
+    child.stdin.end(lines);
+  });
+}
 (async () => {
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'relay-amazon-'));
   await fs.writeFile(path.join(profile, 'settings.json'), JSON.stringify({
@@ -79,6 +97,21 @@ const errors = [];
     await page.waitForSelector('#site-forward:enabled');
     await arrow('Right');
     await site.waitForSelector('[data-view=lamp]');
+    // AI access reads the store and opens amazon.com links, but never clicks by name or sends.
+    await page.evaluate(() => window.duo.setAI('mode', 'full'));
+    await page.waitForFunction(async () => (await window.duo.getState()).ai.status === 'ready');
+    assert.ok((await mcp(profile, 'list_tabs', {})).tabs.some(t => t.id === 'amazon'));
+    assert.match((await mcp(profile, 'read_tab', { tab: 'amazon' })).text, /Table lamp/);
+    const opened = await mcp(profile, 'open_chat', { tab: 'amazon', name: 'https://www.amazon.com/camera' });
+    assert.equal(opened.opened, true);
+    assert.equal(opened.url, 'https://www.amazon.com/camera');
+    await site.waitForSelector('[data-view=camera]');
+    assert.equal((await mcp(profile, 'open_chat', { tab: 'amazon', name: 'https://aws.amazon.com/' })).opened, false);
+    assert.equal((await mcp(profile, 'open_chat', { tab: 'amazon', name: 'All sample items' })).opened, false);
+    await site.waitForSelector('[data-view=camera]');
+    assert.equal((await mcp(profile, 'send_message', { tab: 'amazon', name: 'All sample items', text: 'Buy' })).sent, false);
+    assert.equal(await page.evaluate(() => document.getElementById('relay-dialog').open), false);
+    await page.evaluate(() => window.duo.setAI('mode', 'off'));
     await site.click('aside a');
     await site.waitForSelector('[data-view=all]');
     await page.click('#edit');
@@ -101,7 +134,7 @@ const errors = [];
     await page.click('#tab-discord');
     await page.waitForSelector('#site-nav',{state:'hidden'});
     assert.deepEqual(errors,[]);
-    console.log('PASS Amazon sample pages, tab isolation, no false unread badges, back/forward and Settings at nine widths, in-page back/forward on Instagram, none on Discord');
+    console.log('PASS Amazon sample pages, tab isolation, no false unread badges, back/forward and Settings at nine widths, AI reads and opens links but never clicks or sends, in-page back/forward on Instagram, none on Discord');
   } finally {
     await app.close();
     await fs.rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

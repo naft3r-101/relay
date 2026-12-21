@@ -1413,7 +1413,7 @@ function startAI() {
     if (action === 'send') bridge.confirming = true;
     try {
       if (action === 'send') {
-        if (account.media || account.mail) return { id, sent: false, reason: 'Sending is unavailable in ' + account.title + '.' };
+        if (account.media || account.mail || account.kind === 'shopping') return { id, sent: false, reason: 'Sending is unavailable in ' + account.title + '.' };
         if (account.asleep) return { id, sent: false, reason: notLoaded(account) };
         const approved = await ask({
           kind: 'send', accept: 'Send', signal,
@@ -1557,7 +1557,8 @@ async function aiOpen(id, name, check) {
     check();
     return { opened: true, chat: name, ...(await aiRead(id, check)) };
   }
-  if (account.media) return { id, opened: false, reason: `${account.title} has no chat list. Give an https link on its own site instead.` };
+  // On a store page a name could match Buy Now or Place your order, so Amazon opens links only.
+  if (account.media || account.kind === 'shopping') return { id, opened: false, reason: `${account.title} has no chat list. Give an https link on its own site instead.` };
   await drawFor(contents, READ_DRAW);
   check();
   let result = await runInTab(contents, openInPage, name);
