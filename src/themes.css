@@ -102,6 +102,7 @@
 .app-category:nth-child(4) { grid-area: 1 / 3; }
 .app-category:nth-child(5) { grid-area: 2 / 3; }
 .amazon-active { --accent: light-dark(#b15b00, #ffb340); }
+.browser-active { --accent: light-dark(#0f766e, #2dd4bf); }
 #site-nav { display: flex; gap: 2px; margin-inline: -6px 4px; }
 #site-nav button {
   display: grid; place-items: center; width: 30px; height: 24px;
@@ -110,6 +111,14 @@
 #site-nav button:enabled:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
 #site-nav button:disabled { opacity: .38; }
 #site-nav svg { width: 16px; height: 16px; stroke-width: 2; }
+#address {
+  width: min(520px, 42vw); min-width: 140px; height: 22px; margin-right: 4px; padding: 0 9px;
+  border: 1px solid transparent; border-radius: 6px; outline: none; user-select: text;
+  background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); font: inherit; font-size: 12px;
+}
+#address::placeholder { color: var(--muted); }
+#address:focus { border-color: var(--accent); background: var(--surface); }
+#address[hidden] { display: none; }
 #zoom-control { display: flex; align-items: center; gap: 2px; color: var(--ink); }
 #zoom-control button {
   display: grid; place-items: center; min-width: 24px; height: 22px; padding: 0 7px;

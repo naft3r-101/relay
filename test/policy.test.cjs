@@ -2,12 +2,12 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { ACCOUNTS, isAccountURL, isExternalURL, unreadFromTitle, isAllowedPermission } = require('../src/policy.cjs');
+const { ACCOUNTS, isAccountURL, isExternalURL, addressFor, unreadFromTitle, isAllowedPermission } = require('../src/policy.cjs');
 
 const byId = Object.fromEntries(ACCOUNTS.map((account) => [account.id, account]));
 
 test('every tab uses its own persistent session', () => {
-  assert.deepEqual(ACCOUNTS.map((account) => account.id), ['personal', 'business', 'messenger', 'instagram', 'linkedin', 'telegram', 'discord', 'youtube', 'twitch', 'kick', 'gmail', 'yahoo', 'outlook', 'amazon']);
+  assert.deepEqual(ACCOUNTS.map((account) => account.id), ['personal', 'business', 'messenger', 'instagram', 'linkedin', 'telegram', 'discord', 'youtube', 'twitch', 'kick', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser']);
   assert.equal(new Set(ACCOUNTS.map((account) => account.partition)).size, ACCOUNTS.length);
   for (const account of ACCOUNTS) {
     assert.ok(account.partition.startsWith('persist:'));
@@ -25,6 +25,29 @@ test('Amazon Shopping loads on demand inside Relay and stays on the US storefron
   for (const url of ['https://amazon.com.example.org/', 'https://aws.amazon.com/', 'http://www.amazon.com/', 'https://example.org/']) {
     assert.equal(isAccountURL(store, url), false);
   }
+});
+
+test('Browser opens any web page in its own session, but no local files, scripts or credentials', () => {
+  const browser = byId.browser;
+  assert.ok(browser.lazy && browser.browse && browser.anySite && !browser.media && !browser.external);
+  assert.equal(browser.partition, 'persist:browser');
+  for (const url of ['https://example.org/', 'http://neverssl.com/', 'https://www.google.com/search?q=relay', 'https://l.facebook.com/l.php?u=x', 'https://example.org:8443/a']) assert.ok(isAccountURL(browser, url), url);
+  for (const url of ['file:///C:/Windows', 'javascript:alert(1)', 'data:text/html,hi', 'about:blank', 'chrome://settings', 'mailto:a@example.org', 'https://user:pw@example.org/', 'not a url']) assert.equal(isAccountURL(browser, url), false, url);
+  // The other tabs keep their own hosts.
+  assert.equal(isAccountURL(byId.amazon, 'https://example.org/'), false);
+});
+
+test('the Browser address field opens what was typed or searches Google', () => {
+  assert.equal(addressFor('  example.org '), 'https://example.org');
+  assert.equal(addressFor('news.ycombinator.com/item?id=1'), 'https://news.ycombinator.com/item?id=1');
+  assert.equal(addressFor('example.org:8080/x'), 'https://example.org:8080/x');
+  assert.equal(addressFor('http://neverssl.com'), 'http://neverssl.com');
+  assert.equal(addressFor('HTTPS://Example.org/A'), 'HTTPS://Example.org/A');
+  assert.equal(addressFor('pizza near me'), 'https://www.google.com/search?q=pizza%20near%20me');
+  assert.equal(addressFor('relay'), 'https://www.google.com/search?q=relay');
+  assert.equal(addressFor('what is example.org'), 'https://www.google.com/search?q=what%20is%20example.org');
+  assert.equal(addressFor('javascript:alert(1)'), 'https://www.google.com/search?q=javascript%3Aalert(1)');
+  for (const empty of ['', '   ', null, 42]) assert.equal(addressFor(empty), null);
 });
 
 test('WhatsApp tabs are limited to the exact WhatsApp Web origin', () => {
@@ -112,4 +135,10 @@ test('sites get only permissions needed for messaging', () => {
   assert.equal(isAllowedPermission('openExternal'), false);
   // Allowed only so Relay's screen picker can be asked; the picker decides what is shared.
   assert.ok(isAllowedPermission('display-capture'));
+});
+
+test('no site in the Browser tab gets the camera, microphone, screen or notifications', () => {
+  for (const permission of ['notifications', 'media', 'display-capture', 'geolocation']) assert.equal(isAllowedPermission(permission, byId.browser), false, permission);
+  for (const permission of ['fullscreen', 'clipboard-sanitized-write', 'persistent-storage']) assert.ok(isAllowedPermission(permission, byId.browser), permission);
+  assert.ok(isAllowedPermission('media', byId.discord));
 });

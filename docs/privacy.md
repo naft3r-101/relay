@@ -41,7 +41,7 @@ Windows can redirect AppData for packaged tools. See [AppData virtualization](ht
 
 Relay uses Electron [WebContentsView](https://www.electronjs.org/docs/latest/api/web-contents-view) and [persistent partitions](https://www.electronjs.org/docs/latest/api/session#sessionfrompartitionpartition-options). The embedded pages run with sandboxing and context isolation enabled and Node.js integration disabled. Their preload handles notifications, badges and background passkey requests. It exposes no controls for switching profiles.
 
-[Navigation rules](../src/policy.cjs) specify which hosts each tab can load. Relay sends external links to your browser after user interaction. Amazon Shopping stays on the US storefront. Gmail and YouTube run in Chrome.
+[Navigation rules](../src/policy.cjs) specify which hosts each tab can load. Relay sends external links to your browser after user interaction. Amazon Shopping stays on the US storefront. The Browser tab opens any http or https site, keeps its own cookies, and gives no site the camera, microphone, screen sharing or notifications. Gmail and YouTube run in Chrome.
 
 The first microphone or camera request displays a native permission prompt. Relay stores an approval for that tab in `settings.json`. A denial lasts until the tab reloads. Resetting the login also resets the tab’s media permission.
 
@@ -53,7 +53,7 @@ The [packaged app configuration](../package.json) enables cookie encryption and 
 
 The installed Windows app checks [Relay’s public GitHub Releases](https://github.com/naft3r-101/relay/releases) at startup and every six hours, including when running in the tray. When you return to Relay, it also checks if at least 15 minutes have passed since the last check and no update is pending. You can also check manually. GitHub receives normal network information such as the IP address. The updater stores a random identifier in `.updaterId` locally. Relay sends the same fixed staging header for everyone. Update requests do not include your chats, cookies from connected apps, PINs or AI connection tokens.
 
-Relay downloads an installer only after approval. It stores the file in the local updater cache, checks its SHA-512 against the published metadata and asks again before restarting. Versions 2.9.0 through 2.9.13 are unsigned. The integrity check relies on the security of the public GitHub repository and the release files.
+Relay downloads an installer only after approval. It stores the file in the local updater cache, checks its SHA-512 against the published metadata and asks again before restarting. Versions 2.9.0 through 2.10.0 are unsigned. The integrity check relies on the security of the public GitHub repository and the release files.
 
 ## Local integration
 

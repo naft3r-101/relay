@@ -4,15 +4,15 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { apps, categoryOf, defaultGrouping, tabOrder, siteOrder, reorder } = require('../src/app-bar.cjs');
 
-const grouped = ['personal', 'messenger', 'instagram', 'telegram', 'discord', 'business', 'linkedin', 'gmail', 'yahoo', 'outlook', 'amazon', 'youtube', 'twitch', 'kick'];
-const custom = ['business', 'personal', 'linkedin', 'telegram', 'messenger', 'instagram', 'discord', 'youtube', 'twitch', 'kick', 'gmail', 'yahoo', 'outlook', 'amazon'];
+const grouped = ['personal', 'messenger', 'instagram', 'telegram', 'discord', 'business', 'linkedin', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser', 'youtube', 'twitch', 'kick'];
+const custom = ['business', 'personal', 'linkedin', 'telegram', 'messenger', 'instagram', 'discord', 'youtube', 'twitch', 'kick', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser'];
 
 test('the initial bar and Apps page agree on all five groups', () => {
   assert.equal(defaultGrouping({}), true);
   assert.deepEqual(tabOrder({ groupApps: true }), grouped);
   assert.deepEqual(apps.map(app => app.id), grouped);
   assert.deepEqual(apps.map(app => app.category), [
-    ...Array(5).fill('Communication'), ...Array(2).fill('Work'), ...Array(3).fill('Mail'), 'Shopping', ...Array(3).fill('Entertainment')
+    ...Array(5).fill('Communication'), ...Array(2).fill('Work'), ...Array(3).fill('Mail'), 'Web', 'Web', ...Array(3).fill('Entertainment')
   ]);
 });
 

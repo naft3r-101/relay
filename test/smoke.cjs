@@ -29,8 +29,8 @@ const ON_DEMAND = ACCOUNTS.filter((account) => account.lazy).map((account) => ac
 const SITES = ACCOUNTS.filter((account) => !account.external && !account.docked);
 const MAIL = ACCOUNTS.filter((account) => account.mail).map((account) => account.id);
 const PARTITIONS = SITES.map(({ id, partition }) => ({ id, partition }));
-const afterDrag = ['instagram', 'personal', 'messenger', 'telegram', 'discord', 'business', 'linkedin', 'gmail', 'yahoo', 'outlook', 'amazon', 'youtube', 'twitch', 'kick'];
-const afterKeyboard = ['instagram', 'personal', 'messenger', 'telegram', 'business', 'discord', 'linkedin', 'gmail', 'yahoo', 'outlook', 'amazon', 'youtube', 'twitch', 'kick'];
+const afterDrag = ['instagram', 'personal', 'messenger', 'telegram', 'discord', 'business', 'linkedin', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser', 'youtube', 'twitch', 'kick'];
+const afterKeyboard = ['instagram', 'personal', 'messenger', 'telegram', 'business', 'discord', 'linkedin', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser', 'youtube', 'twitch', 'kick'];
 let profile;
 let application;
 const report = { checks: [], errors: [] };
@@ -207,7 +207,8 @@ function reloadTab(id) {
 
   await check('site notifications keep working and a click opens their tab', async () => {
     const permissions = await Promise.all(PARTITIONS.map(({ id }) => inAccount(id, 'Notification.permission')));
-    assert.deepEqual(permissions, SITES.map(() => 'granted'));
+    // No site in the Browser tab gets notifications (policy.cjs).
+    assert.deepEqual(permissions, SITES.map((account) => account.anySite ? 'denied' : 'granted'));
     await page.getByRole('tab', { name: 'Personal', exact: true }).click();
     await waitForApp(page, async () => (await window.duo.getState()).activeId === 'personal');
     // A page faking a click on its own notification must not pull the app forward.
@@ -427,13 +428,20 @@ function reloadTab(id) {
     // dark base with a faint tint of the open app's color.
     const rgb = (hex) => `rgb(${[1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)).join(', ')})`;
     const frame = () => application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBackgroundColor().toLowerCase());
-    await page.waitForFunction((expected) => getComputedStyle(document.documentElement).backgroundColor === expected, rgb(await frame()));
+    // Windows' change reaches Relay a moment later: read the window's color once it has followed.
+    const settled = async (dark) => {
+      const deadline = Date.now() + 10000;
+      let color = await frame();
+      while ((parseInt(color.slice(1, 3), 16) < 128) !== dark && Date.now() < deadline) { await delay(100); color = await frame(); }
+      return color;
+    };
+    await page.waitForFunction((expected) => getComputedStyle(document.documentElement).backgroundColor === expected, rgb(await settled(true)));
     let [body, instagramDark, personalDark, windowColor] = await themeState();
     assert.deepEqual([body, instagramDark, personalDark], [rgb(windowColor), true, true]);
     assert.ok(parseInt(windowColor.slice(1, 3), 16) < 40, windowColor);
     await page.screenshot({ path: path.join(resultsDirectory, 'shell-dark.png') });
     await application.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light'; });
-    await page.waitForFunction((expected) => getComputedStyle(document.documentElement).backgroundColor === expected, rgb(await frame()));
+    await page.waitForFunction((expected) => getComputedStyle(document.documentElement).backgroundColor === expected, rgb(await settled(false)));
     [body, instagramDark, personalDark, windowColor] = await themeState();
     assert.deepEqual([body, instagramDark, personalDark], [rgb(windowColor), false, false]);
     assert.ok(parseInt(windowColor.slice(1, 3), 16) > 220, windowColor);

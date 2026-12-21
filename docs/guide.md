@@ -6,11 +6,11 @@
 
 ## Install
 
-- **Windows x64** — Download the `Relay-Setup-2.9.13.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
+- **Windows x64** — Download the `Relay-Setup-2.10.0.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
 - **Apple silicon** — [Build the disk image](build.md) on a Mac. Open the resulting DMG and drag Relay into Applications. The default build is unnotarized.
 - **From source** — Run `npm ci` and `npm start` in the repository. This uses a separate development profile. You’ll sign in again even if you use the installed app.
 
-The Windows 2.9.13 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.9.13.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
+The Windows 2.10.0 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.10.0.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
 
 ## Updates
 
@@ -40,6 +40,7 @@ Open a tab to connect its service. Use the gear to bring back any apps that are 
 | Gmail and YouTube | Install Chrome. On Windows, Relay docks Chrome inside its window. On Mac, these apps open in separate Chrome windows. |
 | Yahoo Mail and Outlook | Use your Yahoo email and password or your personal or Microsoft 365 Outlook account. |
 | Amazon Shopping | Sign in to Amazon.com. Use the footer arrows to move between pages. Other Amazon services open in your browser. |
+| Browser | No sign-in. Type an address or a search in the footer’s address field (Ctrl+L, ⌘L on a Mac) and press Enter. Any website opens in the tab, links included. The footer arrows go back and forward. Sites here can’t use the camera, microphone, screen sharing or notifications, and Google won’t sign in inside Relay. |
 | Twitch and Kick | Watch without signing in or enter the service’s own username and password. The footer arrows go back and forward between streams. |
 
 Gmail and YouTube normally use your existing Chrome sign-in in the installed Windows app. Once you enable PINs, each Relay profile gets its own Chrome folder. You may need to sign in again. Relay can’t reset these two Chrome logins. Gmail’s own notification settings apply.
@@ -76,7 +77,7 @@ Workspaces share the same accounts. Switching hides and silences other apps with
 
 Open the **Settings** gear at the end of the bar and choose **Apps** to add or remove apps. You can also use **More options → Add or remove apps…** or right-click a tab to remove it. Removing an app from Default stops it until you restore it or use it in another workspace. Removing an app from another workspace hides and silences it. Both keep your login. **Reset login** in **More options** signs one out. At least one app that shows in the window stays.
 
-New profiles start with **Group by category** on. **Communication** includes Personal WhatsApp, Messenger, Instagram, Telegram and Discord. **Work** includes Business WhatsApp and LinkedIn. **Mail** includes Gmail, Yahoo Mail and Outlook. **Shopping** includes Amazon. **Entertainment** includes YouTube, Twitch and Kick. Thin lines separate groups on the bar. **Settings → Apps** shows the category names, even for groups with no apps on the bar.
+New profiles start with **Group by category** on. **Communication** includes Personal WhatsApp, Messenger, Instagram, Telegram and Discord. **Work** includes Business WhatsApp and LinkedIn. **Mail** includes Gmail, Yahoo Mail and Outlook. **Web** includes Amazon and Browser. **Entertainment** includes YouTube, Twitch and Kick. Thin lines separate groups on the bar. **Settings → Apps** shows the category names, even for groups with no apps on the bar.
 
 The toolbar shows your current mode. Open **Normal** beside Settings to choose a mode. Use the arrow keys and **Enter** to select, or **Esc** to cancel.
 
@@ -108,7 +109,8 @@ For an illustrated frame, choose **Aurora**, **City Lights** or **Orbit** for da
 | Select one of the first nine tabs | Ctrl+1 through Ctrl+9 | ⌘1 through ⌘9 |
 | Next or previous tab | Ctrl+Tab or Ctrl+Shift+Tab | Ctrl+Tab or Ctrl+Shift+Tab |
 | Reload the current tab | Ctrl+R | ⌘R |
-| Back or forward in Amazon, Messenger, Instagram, LinkedIn, Twitch and Kick | Alt+← or Alt+→ | ⌘[ or ⌘] |
+| Back or forward in Browser, Amazon, Messenger, Instagram, LinkedIn, Twitch and Kick | Alt+← or Alt+→ | ⌘[ or ⌘] |
+| Go to Browser’s address field | Ctrl+L | ⌘L |
 | Zoom in, out or reset | Ctrl+Plus, Ctrl+Minus, Ctrl+0 | ⌘+, ⌘−, ⌘0 |
 | Close Settings | Esc | Esc |
 
@@ -120,7 +122,7 @@ Turn on **Settings → Apps → Memory saver** to start Relay with just the sele
 
 Turning it on leaves open pages alone. To free memory now, choose **Sleep other apps…** and review the list. Save drafts and finish calls first. **Put to sleep** closes those pages across workspaces and stops their playback. Relay keeps your sign-ins and leaves the selected app and Chrome windows open. Hover over a tab to see if it’s sleeping. Select it to load it again.
 
-Turn Memory saver off to load the current workspace’s chat and mail apps automatically. Gmail and YouTube still use Chrome. Shopping and video tabs still load when selected.
+Turn Memory saver off to load the current workspace’s chat and mail apps automatically. Gmail and YouTube still use Chrome. Shopping, Browser and video tabs still load when selected.
 
 ## Alerts and background activity
 

@@ -115,7 +115,7 @@ function mcp(profile, name, input) {
     await site.click('aside a');
     await site.waitForSelector('[data-view=all]');
     await page.click('#edit');
-    await page.waitForSelector('#category-Shopping');
+    await page.waitForSelector('#category-Web');
     assert.equal(await page.isVisible('#site-nav'),false);
     assert.equal(await page.getAttribute('#app-amazon','aria-checked'),'true');
     await page.click('#done');

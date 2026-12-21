@@ -7,6 +7,7 @@ const tabsOnBar = () => [...tablist.querySelectorAll('[data-account]:not([hidden
 const tabIds = () => tabsOnBar().map((tab) => tab.dataset.account);
 const tips = {
   shopping: ['Your own shopping session.', 'Amazon Shopping opens here with a separate login. Use the arrows below to go back and forward.'],
+  browser: ['Go anywhere.', 'Type an address or a search in the field below the page. Sites can’t use your camera, microphone or notifications here, and Google won’t sign you in.'],
   whatsapp: ['Your phone makes the introduction.', 'Open Linked devices on your phone, then scan the QR code here.'],
   meta: ['Log in once.', 'Use your Facebook or Instagram login. This tab keeps you signed in, even after a restart.'],
   linkedin: ['Sign in once.', 'Use your LinkedIn email and password. This tab keeps you signed in, even after a restart.'],
@@ -107,6 +108,10 @@ function render(next) {
   $('site-nav').hidden = !state.browse;
   $('site-back').disabled = !state.browse?.back;
   $('site-forward').disabled = !state.browse?.forward;
+  // The Browser tab's address field, left alone while the user types in it.
+  const address = $('address');
+  address.hidden = typeof state.browse?.address !== 'string';
+  if (document.activeElement !== address || !document.hasFocus()) address.value = state.browse?.address ?? '';
   // The zoom shows only when the open tab isn't at 100%, with the way back one click away.
   const zoomed = !!state.zoom && state.zoom !== 100;
   $('zoom-control').hidden = !zoomed;
@@ -190,7 +195,7 @@ function render(next) {
   [$('tip-title').textContent, $('tip-text').textContent] = tips[active.kind] || tips.whatsapp;
   $('loading-indicator').hidden = !!active.error;
   $('retry').hidden = !active.error;
-  $('status-text').textContent = state.status || (active.error ? `${active.label} · Connection interrupted` : active.loading ? `Opening ${active.title}…` : active.media || active.mail || active.docked || active.kind === 'shopping' ? active.title : `${active.title} Web`);
+  $('status-text').textContent = state.status || (active.error ? `${active.label} · Connection interrupted` : active.loading ? `Opening ${active.title}…` : active.media || active.mail || active.docked || ['shopping', 'browser'].includes(active.kind) ? active.title : `${active.title} Web`);
 }
 
 // Keep separators in fixed slots while the user drags icons across groups.
@@ -621,6 +626,28 @@ for (const [id, step, name, windows, mac] of [
   $(id).title = `${name} (${isMac ? mac : windows})`;
   $(id).addEventListener('click', () => run(() => window.duo.zoom(step)));
 }
+$('address').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    const text = event.target.value;
+    event.target.blur();
+    run(() => window.duo.go(text));
+  } else if (event.key === 'Escape') {
+    event.stopPropagation();
+    event.target.value = state?.browse?.address ?? '';
+    event.target.blur();
+  }
+});
+// As in Chrome, clicking into the address selects all of it.
+$('address').addEventListener('focus', ({ target }) => setTimeout(() => target.select()));
+const focusAddress = () => { if (!$('address').hidden) $('address').focus(); };
+window.duo.onFocusAddress(focusAddress);
+window.addEventListener('keydown', (event) => {
+  if (event.key.toLowerCase() === 'l' && (isMac ? event.metaKey : event.ctrlKey) && !event.shiftKey && !event.altKey && !$('address').hidden) {
+    event.preventDefault();
+    focusAddress();
+  }
+});
 $('retry').addEventListener('click', () => run(() => window.duo.reload()));
 $('help').addEventListener('click', () => run(() => window.duo.help()));
 $('menu').addEventListener('click', () => run(() => window.duo.menu()));

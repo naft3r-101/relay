@@ -12,7 +12,7 @@ const groups = {
   Communication: ['personal', 'messenger', 'instagram', 'telegram', 'discord'],
   Work: ['business', 'linkedin'],
   Mail: ['gmail', 'yahoo', 'outlook'],
-  Shopping: ['amazon'],
+  Web: ['amazon', 'browser'],
   Entertainment: ['youtube', 'twitch', 'kick']
 };
 const initial = Object.values(groups).flat();
@@ -147,7 +147,7 @@ async function drag(from, to) {
   assert.ok(badge.y >= switcher.y + switcher.height);
   assert.equal(await page.getAttribute('#tab-personal', 'aria-description'), 'Communication');
   assert.equal(await page.textContent('#unread-personal'), '9+');
-  console.log('PASS fourteen icons and four dividers fit the minimum window with Settings and themes');
+  console.log('PASS fifteen icons and four dividers fit the minimum window with Settings and themes');
 
   await toggle('app-personal', false);
   assert.equal((await state()).activeId, 'messenger');
@@ -157,7 +157,7 @@ async function drag(from, to) {
   await checkBar(initial.slice(1).filter(id => !groups.Work.includes(id)), true);
   assert.equal(await page.textContent('#heading-Work span'), '0 of 2');
   await toggle('app-linkedin', true);
-  for (const id of ['instagram', 'telegram', 'discord', ...groups.Mail, ...groups.Shopping, 'youtube', 'kick']) await toggle('app-' + id, false);
+  for (const id of ['instagram', 'telegram', 'discord', ...groups.Mail, ...groups.Web, 'youtube', 'kick']) await toggle('app-' + id, false);
   await checkBar(['messenger', 'linkedin', 'twitch'], true);
   await screenshot('categories-sparse');
   await toggle('app-linkedin', false);

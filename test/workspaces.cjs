@@ -162,7 +162,7 @@ async function checkCombined() {
   const settings = path.join(profile, 'settings.json');
   const original = ['business', 'personal', 'messenger', 'linkedin', 'instagram', 'telegram', 'discord', 'youtube', 'twitch'];
   await fs.writeFile(settings, JSON.stringify({
-    claudeAccess: false, theme: 'light', order: original, activeId: 'messenger', removed: ['kick', 'gmail', 'yahoo', 'outlook', 'amazon']
+    claudeAccess: false, theme: 'light', order: original, activeId: 'messenger', removed: ['kick', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser']
   }));
   await launch();
   await check('default', 'messenger', original, 'light');
@@ -258,7 +258,7 @@ async function checkCombined() {
   application = null;
 
   const saved = JSON.parse(await fs.readFile(settings, 'utf8'));
-  assert.deepEqual([saved.theme, saved.order, saved.activeId, saved.removed], ['light', original, 'messenger', ['kick', 'gmail', 'yahoo', 'outlook', 'amazon']]);
+  assert.deepEqual([saved.theme, saved.order, saved.activeId, saved.removed], ['light', original, 'messenger', ['kick', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser']]);
   await launch();
   await check('work', 'linkedin', ['linkedin', 'telegram', 'business'], 'orbit');
   assert.equal(await site('personal'), null, 'A restart only loads apps from the active workspace');

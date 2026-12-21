@@ -3,9 +3,9 @@
 const { ACCOUNTS } = require('./policy.cjs');
 
 // Grouping and Focus share categories, even on a custom bar.
-const categories = ['Communication', 'Work', 'Mail', 'Shopping', 'Entertainment'];
+const categories = ['Communication', 'Work', 'Mail', 'Web', 'Entertainment'];
 function categoryFor(account) {
-  if (account.kind === 'shopping') return 'Shopping';
+  if (account.kind === 'shopping' || account.anySite) return 'Web';
   if (account.media || account.kind === 'youtube') return 'Entertainment';
   // Gmail opens in Chrome, so it isn't a mail tab (policy.cjs), but it belongs with them.
   if (account.mail || account.id === 'gmail') return 'Mail';

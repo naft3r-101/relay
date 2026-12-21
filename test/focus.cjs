@@ -122,7 +122,7 @@ async function checkBar(ids, selected) {
   assert.equal(layout.hiddenKeys, 0);
   assert.equal(layout.panel.top, 88);
   assert.ok(layout.tabs.every(t => t.width === (ids.length >= 12 && layout.width <= 1100 ? 40 : 44) && t.right < layout.gear.left && t.bottom < layout.panel.top));
-  assert.ok(layout.gear.right < layout.actions.left && layout.actions.right <= layout.width);
+  assert.ok(layout.gear.right < layout.actions.left && layout.actions.right <= layout.width, `Settings ends at ${layout.gear.right}, controls span ${layout.actions.left} to ${layout.actions.right} at ${layout.width}px`);
   assert.ok(layout.scene.right <= layout.actions.left + 1, `Artwork ends at ${layout.scene.right}, controls start at ${layout.actions.left} at ${layout.width}px`);
   assert.ok(layout.focus.width >= 80 && layout.focus.top >= 40 && layout.focus.bottom < layout.panel.top);
   const shortcuts = await application.evaluate(({ Menu }) => Menu.getApplicationMenu().items
@@ -331,7 +331,7 @@ async function checkEntertainmentOnly(file) {
   await fs.mkdir(results, { recursive: true });
   profile = await fs.mkdtemp(path.join(os.tmpdir(), 'relay-focus-'));
   const file = path.join(profile, 'settings.json');
-  const grouped = ['personal', 'messenger', 'instagram', 'telegram', 'discord', 'business', 'linkedin', 'gmail', 'yahoo', 'outlook', 'amazon', 'youtube', 'twitch', 'kick'];
+  const grouped = ['personal', 'messenger', 'instagram', 'telegram', 'discord', 'business', 'linkedin', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser', 'youtube', 'twitch', 'kick'];
   const initial = { claudeAccess: false, theme: 'orbit', themeMotion: false, activeId: 'twitch',
     allowedMedia: { business: ['audio'] }, groupApps: true };
   await fs.writeFile(file, JSON.stringify(initial));
@@ -362,7 +362,7 @@ async function checkEntertainmentOnly(file) {
   await chooseMode('normal');
   await site('twitch', "localStorage.setItem('login', 'fixture'); window.playback = 123");
   await focus(true);
-  await checkBar(grouped.slice(0, 11), 'business');
+  await checkBar(grouped.slice(0, 12), 'business');
   assert.equal(await page.locator('.tab-category').count(), 0);
   assert.equal(await page.locator('.tab-divider').count(), 3);
   assert.ok((await state()).apps.every(a => a.onBar));
@@ -394,7 +394,7 @@ async function checkEntertainmentOnly(file) {
   await checkBar(grouped, 'twitch');
   assert.equal(await site('business', 'pending.closed'), true);
   await focus(true);
-  await checkBar(grouped.slice(0, 11), 'business');
+  await checkBar(grouped.slice(0, 12), 'business');
   console.log('PASS switching from Focus to DND cancels pending Work alerts, and switching back reapplies the Focus filter');
   await page.click('#tab-messenger');
   await focus(false);

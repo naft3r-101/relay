@@ -5,7 +5,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const { version: appVersion } = require('../package.json');
-const { ACCOUNTS, isAccountURL, isExternalURL, unreadFromTitle, isAllowedPermission } = require('./policy.cjs');
+const { ACCOUNTS, isAccountURL, isExternalURL, addressFor, unreadFromTitle, isAllowedPermission } = require('./policy.cjs');
 const workspaces = require('./workspaces.cjs');
 const appBar = require('./app-bar.cjs');
 const themes = require('./theme-options.cjs');
@@ -420,7 +420,9 @@ function getState() {
   const account = accounts.get(activeId);
   return {
     browse: !editing && account?.browse ? {
-      back: canBrowse(account, -1), forward: canBrowse(account, 1)
+      back: canBrowse(account, -1), forward: canBrowse(account, 1),
+      // The Browser tab's address field shows the page's address.
+      ...(account.anySite ? { address: account.view?.webContents.getURL() || '' } : {})
     } : null,
     appVersion,
     prompt: prompts.current,
@@ -898,6 +900,19 @@ function browse(offset) {
   contents.focus();
 }
 
+// The Browser tab's address field: an address, or a search.
+function go(text) {
+  const account = accounts.get(activeId);
+  const url = account?.anySite && !editing && account.view ? addressFor(text) : null;
+  if (!url || !isAccountURL(account, url)) return;
+  account.error = '';
+  account.loading = true;
+  layoutViews();
+  publish();
+  account.view.webContents.loadURL(url).catch((error) => failAccount(account, error));
+  account.view.webContents.focus();
+}
+
 function reloadAccount() {
   if (prompts.current) return;
   const account = accounts.get(activeId);
@@ -914,7 +929,9 @@ function reloadAccount() {
   }
   layoutViews();
   publish();
-  account.view.webContents.loadURL(account.url).catch((error) => failAccount(account, error));
+  // The Browser tab reloads the page it shows; the other tabs go back to their start page.
+  const here = account.view.webContents.getURL();
+  account.view.webContents.loadURL(account.anySite && isAccountURL(account, here) ? here : account.url).catch((error) => failAccount(account, error));
 }
 
 function failAccount(account, error) {
@@ -1034,7 +1051,8 @@ function configureSession(ses, account) {
   if (configuredSessions.has(ses)) return;
   configuredSessions.add(ses);
   sessionPersistence.track(ses);
-  const isCurrent = () => !people.locked && accounts.get(account.id)?.view?.webContents.session === ses;
+  // A page closing with the window has no webContents left by the time it asks.
+  const isCurrent = () => !people.locked && accounts.get(account.id)?.view?.webContents?.session === ses;
   // Keep the site's supported Chrome identity without advertising the Electron wrapper.
   ses.setUserAgent(ses.getUserAgent().replace(/\s(?:Electron|Relay|relay|WhatsAppDuo)\/\S+/g, ''));
   // The sites have no business reaching programs on this PC. Discord's page looks for the
@@ -1043,13 +1061,13 @@ function configureSession(ses, account) {
   const local = ['127.0.0.1', 'localhost', '[::1]'].flatMap((host) => ['http', 'https', 'ws', 'wss'].map((scheme) => `${scheme}://${host}/*`));
   ses.webRequest.onBeforeRequest({ urls: local }, (_details, callback) => callback({ cancel: true }));
   ses.setPermissionCheckHandler((contents, permission, origin, details) => {
-    if (!isCurrent() || !contents || !isAccountURL(account, contents.getURL()) || !isAccountURL(account, origin) || !isAllowedPermission(permission)) return false;
+    if (!isCurrent() || !contents || !isAccountURL(account, contents.getURL()) || !isAccountURL(account, origin) || !isAllowedPermission(permission, account)) return false;
     if (permission === 'notifications') return canNotify(account.id);
     // After Don't allow the site sees the microphone or camera as blocked and stops asking.
     return !(permission === 'media' && deniedMedia.get(account.id)?.has(details?.mediaType));
   });
   ses.setPermissionRequestHandler((contents, permission, callback, details) => {
-    if (!isCurrent() || !contents || !isAccountURL(account, contents.getURL()) || !isAccountURL(account, details.requestingUrl || contents.getURL()) || !isAllowedPermission(permission)) {
+    if (!isCurrent() || !contents || !isAccountURL(account, contents.getURL()) || !isAccountURL(account, details.requestingUrl || contents.getURL()) || !isAllowedPermission(permission, account)) {
       callback(false);
       return;
     }
@@ -1158,6 +1176,7 @@ function createAccountView(account) {
   // A new page (a reload, or the site loading itself again) may ask for the microphone again.
   contents.on('did-navigate', () => deniedMedia.delete(account.id));
   if (account.browse) contents.on('did-navigate-in-page', publish);
+  if (account.anySite) contents.on('did-navigate', publish);
   contents.on('did-start-loading', () => { account.loading = true; publish(); });
   contents.on('dom-ready', () => { contents.insertCSS(SCROLLBARS, { cssOrigin: 'user' }).catch(() => {}); });
   const setFullScreen = (fullScreen) => {
@@ -1191,7 +1210,7 @@ function createAccountView(account) {
     publish();
   });
   contents.on('page-title-updated', (_event, title) => {
-    if (account.badgeUnread || account.media || account.kind === 'shopping') return;
+    if (account.badgeUnread || account.media || account.anySite || account.kind === 'shopping') return;
     clearTimeout(account.clearTimer);
     const count = unreadFromTitle(title);
     if (count || !account.unread) setUnread(account, count);
@@ -1211,6 +1230,13 @@ function createAccountView(account) {
     if (people.enabled && key === 'l' && input.shift && !input.alt && (IS_MAC ? input.meta : input.control)) {
       event.preventDefault();
       lockRelay();
+      return;
+    }
+    // Chrome's key for the address field.
+    if (account.anySite && account.id === activeId && key === 'l' && !input.shift && !input.alt && (IS_MAC ? input.meta : input.control)) {
+      event.preventDefault();
+      win.webContents.focus();
+      win.webContents.send('duo:focus-address');
       return;
     }
     const target = tabOrder()[Number(key) - 1];
@@ -2046,6 +2072,7 @@ function registerIPC() {
   });
   handle('duo:reload', reloadAccount);
   handle('duo:browse', browse);
+  handle('duo:go', go);
   handle('duo:zoom', (step) => { if ([-1, 0, 1].includes(step)) adjustZoom(step / 10); });
   handle('duo:help', showHelp);
   handle('duo:menu', showMenu);

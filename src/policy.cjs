@@ -34,7 +34,10 @@ const ACCOUNTS = Object.freeze([
   // hosts are personal and Microsoft 365 Outlook, their sign-in pages, and their attachments.
   Object.freeze({ id: 'outlook', label: 'Outlook', title: 'Outlook', kind: 'outlook', brand: '#0078d4', mail: true, countAlerts: true, badgeUnread: true, badgeDot: true, url: 'https://outlook.live.com/mail/', signedOut: /^https:\/\/www\.microsoft\.com\/.*outlook/, signIn: 'https://outlook.live.com/mail/?prompt=select_account', partition: 'persist:outlook', hosts: Object.freeze(['outlook.live.com', 'outlook.office.com', 'outlook.office365.com', 'outlook.cloud.microsoft', 'login.live.com', 'account.live.com', 'login.microsoftonline.com', 'login.microsoft.com', 'attachment.outlook.live.net', 'attachments.office.net']) }),
   // The store gets a separate persistent session and only loads when opened.
-  Object.freeze({ id: 'amazon', label: 'Amazon', title: 'Amazon Shopping', kind: 'shopping', brand: '#ff9900', browse: true, lazy: true, url: 'https://www.amazon.com/', partition: 'persist:amazon', hosts: Object.freeze(['amazon.com', 'www.amazon.com']) })
+  Object.freeze({ id: 'amazon', label: 'Amazon', title: 'Amazon Shopping', kind: 'shopping', brand: '#ff9900', browse: true, lazy: true, url: 'https://www.amazon.com/', partition: 'persist:amazon', hosts: Object.freeze(['amazon.com', 'www.amazon.com']) }),
+  // anySite: a plain browser with an address field. It goes to any http or https site, so no site
+  // in it gets the camera, microphone, screen or notifications, and assistants can't reach it.
+  Object.freeze({ id: 'browser', label: 'Browser', title: 'Browser', kind: 'browser', brand: '#0d9488', browse: true, lazy: true, anySite: true, url: 'https://www.google.com/', partition: 'persist:browser', hosts: Object.freeze([]) })
 ]);
 
 // Meta's outbound-link redirectors belong in the user's browser, not inside a tab.
@@ -46,6 +49,7 @@ const isLinkedInShim = (url) => (url.hostname === 'linkedin.com' || url.hostname
 function isAccountURL(account, value) {
   try {
     const url = new URL(value);
+    if (account.anySite) return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password;
     if (url.protocol !== 'https:' || url.port || url.username || url.password || LINK_SHIMS.has(url.hostname) || isLinkedInShim(url)) return false;
     return account.hosts.some((host) => host.startsWith('.')
       ? url.hostname === host.slice(1) || url.hostname.endsWith(host)
@@ -53,6 +57,16 @@ function isAccountURL(account, value) {
   } catch {
     return false;
   }
+}
+
+// What the Browser tab's address field opens: an address as typed (https:// when it has none),
+// or a Google search for anything else.
+function addressFor(text) {
+  const typed = typeof text === 'string' ? text.trim() : '';
+  if (!typed) return null;
+  if (/^https?:\/\//i.test(typed)) return typed;
+  if (/^[^\s/?#]+\.[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i.test(typed)) return `https://${typed}`;
+  return `https://www.google.com/search?q=${encodeURIComponent(typed)}`;
 }
 
 function isExternalURL(value) {
@@ -73,8 +87,10 @@ function unreadFromTitle(title) {
 
 // Camera / microphone use still requires an explicit native permission prompt.
 // Screen sharing (display-capture) shares nothing by itself: Relay's own picker asks what to share.
-function isAllowedPermission(permission) {
-  return ['notifications', 'media', 'display-capture', 'fullscreen', 'clipboard-sanitized-write', 'persistent-storage'].includes(permission);
+// An Allow would cover every site in the Browser tab, so it gets none of those.
+function isAllowedPermission(permission, account) {
+  const sensitive = account?.anySite ? [] : ['notifications', 'media', 'display-capture'];
+  return [...sensitive, 'fullscreen', 'clipboard-sanitized-write', 'persistent-storage'].includes(permission);
 }
 
-module.exports = { ACCOUNTS, isAccountURL, isExternalURL, unreadFromTitle, isAllowedPermission };
+module.exports = { ACCOUNTS, isAccountURL, isExternalURL, addressFor, unreadFromTitle, isAllowedPermission };

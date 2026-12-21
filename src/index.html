@@ -67,6 +67,7 @@
             <path fill="#1793df" d="M10.5 0h11v15l-5.5-2.6-5.5 2.6z"/>
             <path fill="#17263a" d="M4.6 19.3c6.3 3.85 13.8 5 20.3 1.25.8-.45 1.35.28.71.88-5.25 5.13-15.5 5.27-21.7-1.53-.44-.49.02-1.01.69-.6zm17.5.27c1.34-1.34 5.23-1.67 5.98-.84.58.84-.28 4.45-1.96 5.7-.45.34-.72.11-.57-.32.43-1.31 1.13-3.38.72-3.85-.4-.5-2.63-.25-3.95-.11-.49.06-.58-.28-.22-.58z"/>
           </svg></span><span class="unread" id="unread-amazon" hidden></span></button>
+          <button class="account-tab browser" id="tab-browser" role="tab" aria-selected="false" aria-controls="account-panel" data-account="browser" tabindex="-1"><span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 28 28"><defs><linearGradient id="tile-browser" x2="0" y2="1"><stop stop-color="#2dd4bf"/><stop offset="1" stop-color="#0d9488"/></linearGradient></defs><rect width="28" height="28" rx="7" fill="url(#tile-browser)"/><g fill="none" stroke="#fff" stroke-width="1.6"><circle cx="14" cy="14" r="7.5"/><ellipse cx="14" cy="14" rx="3.2" ry="7.5"/><path d="M6.5 14h15M7.6 10.2h12.8M7.6 17.8h12.8"/></g></svg></span><span class="unread" id="unread-browser" hidden></span></button>
         </div>
         <button class="settings-button" id="edit" aria-label="Settings" aria-controls="settings" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.6 4 .6-2h3.6l.6 2 2 .9 1.9-1 2.6 2.6-1 1.9.9 2 2 .6v3.2l-2 .6-.9 2 1 1.9-2.6 2.6-1.9-1-2 .9-.6 2h-3.6l-.6-2-2-.9-1.9 1-2.6-2.6 1-1.9-.9-2-2-.6V11l2-.6.9-2-1-1.9 2.6-2.6 1.9 1Z"/><circle cx="12" cy="12.6" r="3.5"/></svg></button>
         <div class="toolbar-actions">
@@ -291,6 +292,7 @@
           <button id="site-back" title="Back (Alt+Left)" aria-label="Back" aria-keyshortcuts="Alt+ArrowLeft"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
           <button id="site-forward" title="Forward (Alt+Right)" aria-label="Forward" aria-keyshortcuts="Alt+ArrowRight"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
         </nav>
+        <input id="address" aria-label="Address" placeholder="Search Google or type an address" spellcheck="false" autocomplete="off" hidden>
         <span class="status-dot" id="status-dot"></span>
         <span id="status-text" role="status">Opening Personal WhatsApp…</span>
       </span>
