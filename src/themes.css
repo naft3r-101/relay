@@ -443,15 +443,19 @@ relay-picker { display: block; min-width: 0; }
 #frame-scene {
   position: absolute;
   inset: 0 390px 0 438px;
-  max-width: 940px;
-  margin: auto;
-  mask-image: linear-gradient(to right, transparent, black 32%, black 68%, transparent);
+  /* Fades out toward the icons and the controls; over at most 300 pixels in a wide window. */
+  --fade: min(32%, 300px);
+  mask-image: linear-gradient(to right, transparent, black var(--fade), black calc(100% - var(--fade)), transparent);
 }
 @media (max-width: 1150px) {
   #frame-scene { left: 465px; right: 178px; }
 }
 .grouped #frame-scene { left: 545px; }
 .app-header:has(:nth-child(11 of .account-tab:not([hidden]))) #frame-scene { left: 680px; }
+/* With room to spare it also starts clear of the workspace names. */
+@media (min-width: 1900px) {
+  .app-header:not(:has(:nth-child(11 of .account-tab:not([hidden])))) #frame-scene { left: 660px; }
+}
 
 /* Only the header and a hovered or keyboard-focused sample need to move. */
 .play-scenes :is(#frame-scene, .theme-grid label:is(:hover, :focus-within) .scene) {

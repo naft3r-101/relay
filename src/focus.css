@@ -72,6 +72,10 @@
     .toolbar { gap: 8px; padding-inline: 14px; }
   }
 }
+/* In a wide window the artwork starts after the icons of a long bar. */
+@media (min-width: 1900px) {
+  .app-header:has(:nth-child(14 of .account-tab:not([hidden]))) #frame-scene { left: 905px; }
+}
 
 #focus-mode {
   display: inline-flex;

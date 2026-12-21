@@ -241,6 +241,16 @@ async function checkFrameMotion(id) {
     if (id === 'aurora' || id === 'tide') await screen('theme-' + id);
   }
   console.log('PASS all six scenes animate with a stable footer and matching native frame colors');
+  // On an ultra-wide window the artwork reaches from the workspace names to the controls.
+  await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(3440, 760));
+  const strip = await page.evaluate(() => {
+    const box = selector => document.querySelector(selector).getBoundingClientRect();
+    const [art, names, controls] = ['#frame-scene', '#workspaces', '.toolbar-actions'].map(box);
+    const land = [...document.querySelectorAll('#frame-scene use, #frame-scene g')].map(el => el.getBoundingClientRect());
+    return { width: innerWidth, start: art.left - names.right, end: controls.left - art.right,
+      covered: Math.min(...land.map(r => r.left)) <= art.left && Math.max(...land.map(r => r.right)) >= art.right };
+  });
+  if (strip.width >= 2000) assert.ok(strip.covered && strip.start >= 0 && strip.start < 320 && strip.end >= 0 && strip.end < 20, JSON.stringify(strip));
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(960, 680));
   await page.waitForFunction(() => innerWidth <= 960);
   await screen('theme-compact');
