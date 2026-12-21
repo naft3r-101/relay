@@ -20,6 +20,7 @@ const { createPeople } = require('./people.cjs');
 const { createClaudeDoor, readInPage, openInPage, drawnInPage, focusSearchInPage, composerInPage, browserReadInPage, clickInPage, fieldInPage, browserInPage } = require('./claude-door.cjs');
 const { openInChrome } = require('./chrome-window.cjs');
 const { createDocks } = require('./chrome-dock.cjs');
+const { createHistory } = require('./browser-history.cjs');
 
 const HEADER_HEIGHT = 88;
 const FOOTER_HEIGHT = 32;
@@ -45,6 +46,8 @@ const THEMES = { light: { background: '#f1f3f5', card: '#ffffff', tint: 0.05, sy
 // The open site sits in a card with rounded corners, inset from the window's sides.
 const CARD_INSET = 10;
 const CARD_RADIUS = 14;
+// The Browser tab's history panel takes this much of the card (history.css).
+const HISTORY_WIDTH = 320;
 // The tooltip's own see-through page lies over the top of the site, from just under the tabs.
 const TIP_TOP = 80;
 const TIP_HEIGHT = 60;
@@ -123,6 +126,9 @@ let workspace;
 let savingTimer;
 let transientStatus = '';
 let editing = false;
+// The Browser tab's history for the person using Relay; null while locked.
+let browserHistory = null;
+let historyOpen = false;
 let settingsPage = 'apps';
 let statusTimer;
 const accounts = new Map();
@@ -190,6 +196,7 @@ function rememberZoom(account) {
 
 function saveSettings() {
   if (!win || win.isDestroyed() || people.locked) return;
+  browserHistory?.flush();
   settings.bounds = win.getNormalBounds();
   settings.maximized = pendingMaximize || win.isMaximized();
   // An unopened tab still needs its saved zoom on its first visit.
@@ -421,8 +428,8 @@ function getState() {
   return {
     browse: !editing && account?.browse ? {
       back: canBrowse(account, -1), forward: canBrowse(account, 1),
-      // The Browser tab's address field shows the page's address.
-      ...(account.anySite ? { address: account.view?.webContents.getURL() || '' } : {})
+      // The Browser tab's address field shows the page's address, with its history beside it.
+      ...(account.anySite ? { address: account.view?.webContents.getURL() || '', history: { open: historyOpen, revision: browserHistory?.revision ?? 0 } } : {})
     } : null,
     appVersion,
     prompt: prompts.current,
@@ -561,7 +568,7 @@ function layoutViews() {
     }
     // A site showing something full screen (a Twitch stream) gets the whole window.
     account.view.setBounds(account.fullScreen ? { x: 0, y: 0, width, height }
-      : card);
+      : account.anySite && historyOpen ? { ...card, width: Math.max(0, card.width - HISTORY_WIDTH) } : card);
     account.view.setVisible(showSites && (account.id === activeId || (account.drawing && onVisibleBar(account.id))) && account.ready && !account.error);
   }
   const shown = accounts.get(activeId);
@@ -913,6 +920,28 @@ function go(text) {
   account.view.webContents.focus();
 }
 
+// The history panel beside the Browser tab's page. Only Relay's own window can ask.
+async function historyAction(action, value) {
+  const account = accounts.get(activeId);
+  if (!account?.anySite || editing || !browserHistory) return;
+  if (action === 'list') return browserHistory.list(typeof value === 'string' ? value.slice(0, 200) : '');
+  if (action === 'remove') { browserHistory.remove(value); publish(); return; }
+  if (action === 'clear') {
+    const history = browserHistory;
+    const confirmed = await ask({ kind: 'history', title: 'Clear Browser history?', accept: 'Clear history',
+      detail: 'This removes every page from this list, and the Browser tab opens on Google next time. You stay signed in to your sites.' });
+    if (confirmed && history === browserHistory) { history.clear(); publish(); }
+    return;
+  }
+  if (action !== 'toggle' && action !== 'close') return;
+  historyOpen = action === 'toggle' && !historyOpen;
+  layoutViews();
+  // The panel takes the keyboard for its search field, and gives it back to the page.
+  if (historyOpen) win.webContents.focus();
+  publish();
+  if (!historyOpen) focusSite();
+}
+
 function reloadAccount() {
   if (prompts.current) return;
   const account = accounts.get(activeId);
@@ -1176,7 +1205,17 @@ function createAccountView(account) {
   // A new page (a reload, or the site loading itself again) may ask for the microphone again.
   contents.on('did-navigate', () => deniedMedia.delete(account.id));
   if (account.browse) contents.on('did-navigate-in-page', publish);
-  if (account.anySite) contents.on('did-navigate', publish);
+  if (account.anySite) {
+    const mine = () => accounts.get(account.id) === account;
+    contents.on('did-navigate', (_event, url) => { if (mine()) browserHistory?.visit(url); publish(); });
+    contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
+      if (!isMainFrame || !mine()) return;
+      browserHistory?.visit(url);
+      browserHistory?.title(url, contents.getTitle());
+      publish();
+    });
+    contents.on('page-title-updated', (_event, title) => { if (mine()) browserHistory?.title(contents.getURL(), title); publish(); });
+  }
   contents.on('did-start-loading', () => { account.loading = true; publish(); });
   contents.on('dom-ready', () => { contents.insertCSS(SCROLLBARS, { cssOrigin: 'user' }).catch(() => {}); });
   const setFullScreen = (fullScreen) => {
@@ -1232,6 +1271,12 @@ function createAccountView(account) {
       lockRelay();
       return;
     }
+    // Chrome's key for its history: Ctrl+H, or ⌘Y on a Mac, where ⌘H hides the app.
+    if (account.anySite && account.id === activeId && key === (IS_MAC ? 'y' : 'h') && !input.shift && !input.alt && (IS_MAC ? input.meta : input.control)) {
+      event.preventDefault();
+      void historyAction('toggle');
+      return;
+    }
     // Chrome's key for the address field.
     if (account.anySite && account.id === activeId && key === 'l' && !input.shift && !input.alt && (IS_MAC ? input.meta : input.control)) {
       event.preventDefault();
@@ -1268,7 +1313,9 @@ function createAccountView(account) {
     }
     if (template.length) Menu.buildFromTemplate(template).popup({ window: win });
   });
-  contents.loadURL(account.url).catch((error) => failAccount(account, error));
+  // The Browser tab opens where it was left.
+  const start = account.anySite && isAccountURL(account, browserHistory?.last) ? browserHistory.last : account.url;
+  contents.loadURL(start).catch((error) => failAccount(account, error));
 }
 
 function adjustZoom(delta) {
@@ -1482,7 +1529,7 @@ function startAI() {
     const action = look ? 'read' : ['type', 'fill'].includes(request.action) ? 'send' : 'open';
     return guarded(id, action, signal, async (account, check, aborted) => {
       if (!account.anySite) throw Object.assign(new Error('The browser tools work in the Browser tab only.'), { status: 400 });
-      if (account.asleep || !aiContents(account)) return { id, done: false, reason: notLoaded(account) };
+      if (!await openForAI(account, check)) return { id, done: false, reason: notLoaded(account) };
       if (request.action === 'type') {
         const field = await runInTab(aiContents(account), browserInPage, 'field', { ref: request.ref, field: request.field });
         check();
@@ -1582,6 +1629,32 @@ function aiContents(account) {
   if (!allowsAI(account.id, 'read') || accounts.get(account.id) !== account) return null;
   const contents = account.view?.webContents;
   return onVisibleBar(account.id) && account.ready && contents && !contents.isDestroyed() && isAccountURL(account, contents.getURL()) ? contents : null;
+}
+
+// Opens the Browser tab for its tools when the user hasn't yet, behind the tab on screen, and
+// waits for a page still loading for the first time (20 s at most). Opening needs Full access.
+// When the page it was left on no longer opens, it goes to the start page instead.
+async function openForAI(account, check) {
+  const loaded = async () => {
+    const until = Date.now() + 20000;
+    while (!aiContents(account) && !account.error && Date.now() < until) {
+      await wait(100);
+      check();
+    }
+    return !!aiContents(account);
+  };
+  if (!allowsAI(account.id, 'open')) return !account.asleep && loaded();
+  if (account.asleep) {
+    wake(account);
+    layoutViews();
+    publish();
+  }
+  if (await loaded()) return true;
+  if (!account.error || account.ready || account.view.webContents.getURL() === account.url) return false;
+  account.error = '';
+  account.loading = true;
+  account.view.webContents.loadURL(account.url).catch((error) => failAccount(account, error));
+  return loaded();
 }
 
 // A tab that isn't the one shown draws nothing, not even for capturePage, so its page can be
@@ -2147,6 +2220,8 @@ function lockRelay(requested) {
   setDockShortcuts(false);
   dockInFront = null;
   stopAI();
+  browserHistory = null;
+  historyOpen = false;
   const old = [...accounts.values()];
   accounts.clear();
   for (const account of old) {
@@ -2178,6 +2253,7 @@ function lockRelay(requested) {
 async function openSession() {
   const epoch = sessionEpoch;
   setApplicationMenu();
+  browserHistory = createHistory({ file: path.join(people.folder, 'browser-history.json'), home: ACCOUNTS.find((account) => account.anySite).url });
   for (const definition of ACCOUNTS) registerAccount(definition);
   for (const account of orderedAccounts()) {
     if (!account.docked && shouldLoad(account)) wake(account);
@@ -2393,6 +2469,7 @@ function registerIPC() {
   handle('duo:reload', reloadAccount);
   handle('duo:browse', browse);
   handle('duo:go', go);
+  handle('duo:history', historyAction);
   handle('duo:zoom', (step) => { if ([-1, 0, 1].includes(step)) adjustZoom(step / 10); });
   handle('duo:help', showHelp);
   handle('duo:menu', showMenu);

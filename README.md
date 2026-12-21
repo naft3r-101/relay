@@ -39,7 +39,7 @@ Locking closes app pages, so save drafts first. The PIN controls access inside R
 
 ## Quick start
 
-**Windows x64** · [Download Relay Setup 2.11.0](https://github.com/naft3r-101/relay/releases/download/v2.11.0/Relay-Setup-2.11.0.exe) or see the [latest release](https://github.com/naft3r-101/relay/releases/latest). Quit Relay from the tray before upgrading from 2.8.0 or earlier. The installer is unsigned, so Windows may show an unknown publisher warning. Check the SHA-256 in the release notes.
+**Windows x64** · [Download Relay Setup 2.12.0](https://github.com/naft3r-101/relay/releases/download/v2.12.0/Relay-Setup-2.12.0.exe) or see the [latest release](https://github.com/naft3r-101/relay/releases/latest). Quit Relay from the tray before upgrading from 2.8.0 or earlier. The installer is unsigned, so Windows may show an unknown publisher warning. Check the SHA-256 in the release notes.
 
 The installed app shows **Update available** beside the workspaces when a newer version is ready. Click the version in the bottom right to check manually. You decide when to download and restart. [How updates work](docs/guide.md#updates)
 
@@ -70,6 +70,6 @@ Build on the target operating system. Chrome is required for Gmail and YouTube. 
 | Work | Business WhatsApp, LinkedIn |
 | Mail | Gmail, Yahoo Mail, Outlook |
 | Web | Amazon Shopping (US), Browser (any website) |
-| Entertainment | YouTube, Twitch, Kick |
+| Entertainment | YouTube, Twitch, Kick, Reddit |
 
 Relay is an independent Electron app. The services run their own websites and handle sign-in. See [data and privacy](docs/privacy.md) for local storage, permissions and AI access.

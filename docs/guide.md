@@ -6,11 +6,11 @@
 
 ## Install
 
-- **Windows x64** — Download the `Relay-Setup-2.11.0.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
+- **Windows x64** — Download the `Relay-Setup-2.12.0.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
 - **Apple silicon** — [Build the disk image](build.md) on a Mac. Open the resulting DMG and drag Relay into Applications. The default build is unnotarized.
 - **From source** — Run `npm ci` and `npm start` in the repository. This uses a separate development profile. You’ll sign in again even if you use the installed app.
 
-The Windows 2.11.0 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.11.0.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
+The Windows 2.12.0 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.12.0.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
 
 ## Updates
 
@@ -40,8 +40,9 @@ Open a tab to connect its service. Use the gear to bring back any apps that are 
 | Gmail and YouTube | Install Chrome. On Windows, Relay docks Chrome inside its window. On Mac, these apps open in separate Chrome windows. |
 | Yahoo Mail and Outlook | Use your Yahoo email and password or your personal or Microsoft 365 Outlook account. |
 | Amazon Shopping | Sign in to Amazon.com. Use the footer arrows to move between pages. Other Amazon services open in your browser. |
-| Browser | No sign-in. Type an address or a search in the footer’s address field (Ctrl+L, ⌘L on a Mac) and press Enter. Any website opens in the tab, links included. The footer arrows go back and forward. Sites here can’t use the camera, microphone, screen sharing or notifications, and Google won’t sign in inside Relay. |
+| Browser | No sign-in. Type an address or a search in the footer’s address field (Ctrl+L, ⌘L on a Mac) and press Enter. Any website opens in the tab, links included. The footer arrows go back and forward. The tab reopens on the last page you had open. The clock button (Ctrl+H, ⌘Y on a Mac) shows your history beside the page: search it, open a page again, remove one or clear them all. Sites here can’t use the camera, microphone, screen sharing or notifications, and Google won’t sign in inside Relay. |
 | Twitch and Kick | Watch without signing in or enter the service’s own username and password. The footer arrows go back and forward between streams. |
+| Reddit | Browse without signing in, or use your Reddit username or email and password. Google and Apple sign-in don’t work here. Links to other sites open in your browser. |
 
 Gmail and YouTube normally use your existing Chrome sign-in in the installed Windows app. Once you enable PINs, each Relay profile gets its own Chrome folder. You may need to sign in again. Relay can’t reset these two Chrome logins. Gmail’s own notification settings apply.
 
@@ -77,7 +78,7 @@ Workspaces share the same accounts. Switching hides and silences other apps with
 
 Open the **Settings** gear at the end of the bar and choose **Apps** to add or remove apps. You can also use **More options → Add or remove apps…** or right-click a tab to remove it. Removing an app from Default stops it until you restore it or use it in another workspace. Removing an app from another workspace hides and silences it. Both keep your login. **Reset login** in **More options** signs one out. At least one app that shows in the window stays.
 
-New profiles start with **Group by category** on. **Communication** includes Personal WhatsApp, Messenger, Instagram, Telegram and Discord. **Work** includes Business WhatsApp and LinkedIn. **Mail** includes Gmail, Yahoo Mail and Outlook. **Web** includes Amazon and Browser. **Entertainment** includes YouTube, Twitch and Kick. Thin lines separate groups on the bar. **Settings → Apps** shows the category names, even for groups with no apps on the bar.
+New profiles start with **Group by category** on. **Communication** includes Personal WhatsApp, Messenger, Instagram, Telegram and Discord. **Work** includes Business WhatsApp and LinkedIn. **Mail** includes Gmail, Yahoo Mail and Outlook. **Web** includes Amazon and Browser. **Entertainment** includes YouTube, Twitch, Kick and Reddit. Thin lines separate groups on the bar. **Settings → Apps** shows the category names, even for groups with no apps on the bar.
 
 The toolbar shows your current mode. Open **Normal** beside Settings to choose a mode. Use the arrow keys and **Enter** to select, or **Esc** to cancel.
 
@@ -109,8 +110,9 @@ For an illustrated frame, choose **Aurora**, **City Lights** or **Orbit** for da
 | Select one of the first nine tabs | Ctrl+1 through Ctrl+9 | ⌘1 through ⌘9 |
 | Next or previous tab | Ctrl+Tab or Ctrl+Shift+Tab | Ctrl+Tab or Ctrl+Shift+Tab |
 | Reload the current tab | Ctrl+R | ⌘R |
-| Back or forward in Browser, Amazon, Messenger, Instagram, LinkedIn, Twitch and Kick | Alt+← or Alt+→ | ⌘[ or ⌘] |
+| Back or forward in Browser, Amazon, Reddit, Messenger, Instagram, LinkedIn, Twitch and Kick | Alt+← or Alt+→ | ⌘[ or ⌘] |
 | Go to Browser’s address field | Ctrl+L | ⌘L |
+| Show or hide Browser’s history | Ctrl+H | ⌘Y |
 | Zoom in, out or reset | Ctrl+Plus, Ctrl+Minus, Ctrl+0 | ⌘+, ⌘−, ⌘0 |
 | Close Settings | Esc | Esc |
 
@@ -181,6 +183,6 @@ New profiles start with access **Off**. An upgrade from the previous unprotected
 | `browser_type`, `browser_fill_form`, `browser_select`, `browser_press` | Type into a field, fill several fields with one approval, choose a dropdown option, or press a key. |
 | `browser_scroll`, `browser_wait_for`, `browser_navigate` | Scroll, wait for text to show or go, and open an address or go back, forward or reload. |
 
-Amazon Shopping supports reading and opening amazon.com links (a search or a product page) only: the bridge never clicks a button there, so it cannot add to cart or buy. In the Browser tab the `browser_` tools work like a browser an assistant drives: clicks, hovers and drags are real mouse input, so sites that ignore scripted clicks still respond. Typing and filling forms show the Relay prompt with the exact text first; clicks, dropdowns and keys don’t ask. Password fields show only that they are passwords, and the bridge never types into them. The tools don’t run the page’s scripts, upload files, answer a site’s own pop-up prompts or open more tabs. Relay cannot read Chrome’s Gmail or YouTube pages. Yahoo Mail and Outlook support reading only. Sending stops if the target chat doesn’t match, the composer already contains a draft or the typed text differs from the request.
+Amazon Shopping supports reading and opening amazon.com links (a search or a product page) only: the bridge never clicks a button there, so it cannot add to cart or buy. In the Browser tab the `browser_` tools work like a browser an assistant drives. With Full access they open the tab themselves when it’s closed, behind the tab you’re on; with Read only you open it first. In it, clicks, hovers and drags are real mouse input, so sites that ignore scripted clicks still respond. Typing and filling forms show the Relay prompt with the exact text first; clicks, dropdowns and keys don’t ask. Password fields show only that they are passwords, and the bridge never types into them. The tools don’t run the page’s scripts, upload files, answer a site’s own pop-up prompts or open more tabs. Relay cannot read Chrome’s Gmail or YouTube pages. Yahoo Mail and Outlook support reading only. Sending stops if the target chat doesn’t match, the composer already contains a draft or the typed text differs from the request.
 
 See [local access and permissions](privacy.md#local-integration) before connecting an assistant.

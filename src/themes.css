@@ -66,7 +66,7 @@
   background: radial-gradient(ellipse 72% 64% at 50% 0%, color-mix(in srgb, var(--control) 5%, transparent), transparent);
 }
 /* Give each page the same space so navigation stays under the pointer. */
-.settings-inner { margin: auto; width: 100%; max-width: 996px; min-height: min(100%, 570px); }
+.settings-inner { margin: auto; width: 100%; max-width: 996px; min-height: min(100%, 590px); }
 .settings-head, #editor, #notifications { max-width: 760px; margin-inline: auto; }
 .settings-inner:has(#themes:not([hidden])) .settings-head { max-width: 996px; }
 .settings-head {
@@ -81,7 +81,7 @@
 .editor-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
 .editor p { margin: 5px 0 0; font-size: 13px; }
 .editor .app-list { gap: 16px 28px; }
-.app-category { display: flex; flex-direction: column; gap: 7px; }
+.app-category { display: flex; flex-direction: column; gap: 5px; }
 .app-category:first-child { grid-row: span 2; }
 .app-category h3 {
   display: flex;
@@ -93,7 +93,7 @@
   color: var(--control);
 }
 .app-category h3 span { color: var(--muted); font-size: 11px; font-weight: 500; }
-.app-category .app-row { flex: 0 0 50px; height: auto; }
+.app-category .app-row { flex: 0 0 47px; height: auto; }
 /* If mail apps are present, stack Work and Mail between the other groups. */
 .app-list:has(.app-category:nth-child(4)) {
   grid-template-columns: repeat(3, 1fr);
@@ -103,6 +103,7 @@
 .app-category:nth-child(5) { grid-area: 2 / 3; }
 .amazon-active { --accent: light-dark(#b15b00, #ffb340); }
 .browser-active { --accent: light-dark(#0f766e, #2dd4bf); }
+.reddit-active { --accent: light-dark(#c43500, #ff7a45); }
 #site-nav { display: flex; gap: 2px; margin-inline: -6px 4px; }
 #site-nav button {
   display: grid; place-items: center; width: 30px; height: 24px;
@@ -403,10 +404,10 @@ relay-picker { display: block; min-width: 0; }
 }
 @media (max-height: 760px) {
   .settings { padding-block: 15px; }
-  .settings-inner { min-height: min(100%, 510px); }
+  .settings-inner { min-height: min(100%, 530px); }
   .settings-head { margin-bottom: 16px; }
   .editor-head { margin-bottom: 14px; }
-  .app-category .app-row { flex-basis: 46px; }
+  .app-category .app-row { flex-basis: 41px; }
   .memory-options { margin-top: 10px; padding-top: 8px; }
   .scenes-head { margin-top: 12px; }
   .theme-grid { gap: 10px; }

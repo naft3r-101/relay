@@ -14,6 +14,7 @@ const tips = {
   telegram: ['Your phone makes the introduction.', 'In Telegram on your phone, open Settings → Devices → Add Device, then scan the QR code here.'],
   discord: ['Sign in once.', 'Use your Discord email and password, or scan the QR code with the Discord app on your phone. This tab keeps you signed in, even after a restart.'],
   stream: ['Sign in if you like.', 'Streams play right away. Use your username and password here: the Google, Apple and Amazon buttons can’t sign this tab in.'],
+  reddit: ['Sign in if you like.', 'Reddit works right away. To sign in, use your Reddit username or email and password: the Google and Apple buttons can’t sign this tab in.'],
   youtube: ['The same login as Chrome.', 'YouTube runs in your own Chrome here, so you’re signed in if you are there.'],
   gmail: ['The same login as Chrome.', 'Gmail runs in your own Chrome here, so you’re signed in if you are there.'],
   yahoo: ['Sign in once.', 'Press Sign in, then use your Yahoo email and password. Sign in with Google can’t sign this tab in.'],
@@ -112,6 +113,7 @@ function render(next) {
   const address = $('address');
   address.hidden = typeof state.browse?.address !== 'string';
   if (document.activeElement !== address || !document.hasFocus()) address.value = state.browse?.address ?? '';
+  renderHistory(state);
   // The zoom shows only when the open tab isn't at 100%, with the way back one click away.
   const zoomed = !!state.zoom && state.zoom !== 100;
   $('zoom-control').hidden = !zoomed;

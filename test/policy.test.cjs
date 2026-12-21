@@ -7,7 +7,7 @@ const { ACCOUNTS, isAccountURL, isExternalURL, addressFor, unreadFromTitle, isAl
 const byId = Object.fromEntries(ACCOUNTS.map((account) => [account.id, account]));
 
 test('every tab uses its own persistent session', () => {
-  assert.deepEqual(ACCOUNTS.map((account) => account.id), ['personal', 'business', 'messenger', 'instagram', 'linkedin', 'telegram', 'discord', 'youtube', 'twitch', 'kick', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser']);
+  assert.deepEqual(ACCOUNTS.map((account) => account.id), ['personal', 'business', 'messenger', 'instagram', 'linkedin', 'telegram', 'discord', 'youtube', 'twitch', 'kick', 'reddit', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser']);
   assert.equal(new Set(ACCOUNTS.map((account) => account.partition)).size, ACCOUNTS.length);
   for (const account of ACCOUNTS) {
     assert.ok(account.partition.startsWith('persist:'));
@@ -87,7 +87,7 @@ test('YouTube and Gmail run in Chrome, inside the window on Windows; Twitch and 
   const [inside, outside] = process.platform === 'win32' ? [['youtube', 'gmail'], []] : [[], ['youtube', 'gmail']];
   assert.deepEqual(ACCOUNTS.filter((account) => account.docked).map((account) => account.id), inside);
   assert.deepEqual(ACCOUNTS.filter((account) => account.external).map((account) => account.id), outside);
-  assert.deepEqual(ACCOUNTS.filter((account) => account.media).map((account) => account.id), ['twitch', 'kick']);
+  assert.deepEqual(ACCOUNTS.filter((account) => account.media).map((account) => account.id), ['twitch', 'kick', 'reddit']);
 });
 
 test('Twitch and Kick allow only their own sites', () => {
@@ -96,6 +96,11 @@ test('Twitch and Kick allow only their own sites', () => {
   for (const account of [byId.twitch, byId.kick]) {
     for (const url of ['https://accounts.google.com/o/oauth2', 'https://www.twitch.tv.evil.test/', 'https://eviltwitch.tv/', 'https://evilkick.com/', 'http://www.twitch.tv/', 'http://kick.com/', 'https://www.youtube.com/']) assert.equal(isAccountURL(account, url), false, `${account.id}: ${url}`);
   }
+});
+
+test('Reddit allows its own sites and pictures, and sends links to other sites to the browser', () => {
+  for (const url of ['https://www.reddit.com/r/Miami/', 'https://old.reddit.com/', 'https://accounts.reddit.com/login', 'https://i.redd.it/photo.jpg', 'https://redd.it/abc']) assert.ok(isAccountURL(byId.reddit, url), url);
+  for (const url of ['https://out.reddit.com/t3_x?url=https%3A%2F%2Fexample.com', 'https://www.reddit.com.evil.test/', 'https://evilreddit.com/', 'http://www.reddit.com/', 'https://accounts.google.com/']) assert.equal(isAccountURL(byId.reddit, url), false, url);
 });
 
 test('Yahoo Mail and Outlook allow their own mail, sign-in and attachment sites, nothing else', () => {

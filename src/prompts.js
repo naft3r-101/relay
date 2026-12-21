@@ -11,6 +11,7 @@ const renderPrompt = (() => {
     update: 'M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3',
     restart: 'M3 5v6h6M3.5 11a8.5 8.5 0 1 1 1 6',
     send: 'M21 3 3 10l8 3 3 8 7-18Zm0 0L11 13',
+    history: 'M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4M3.5 4v4.4h4.4M12 7.5V12l3.2 2',
     reset: 'M10 6H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h5m6-12 5 5-5 5m5-5H9',
     replace: 'M8 7h13m-4-4 4 4-4 4M16 17H3m4 4-4-4 4-4',
     help: 'M10 13a5 5 0 0 0 7 .1l3-3A5 5 0 0 0 13 3l-2 2m3 6a5 5 0 0 0-7-.1l-3 3A5 5 0 0 0 11 21l2-2',
@@ -18,7 +19,7 @@ const renderPrompt = (() => {
     video: 'M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm12 4 6-4v12l-6-4',
     share: 'M4 4h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm4 17h8m-4-5v5'
   };
-  const labels = { sleep: 'Memory saver', reset: 'Account settings', send: 'AI message', replace: 'AI connection', help: 'Linking help', media: 'App permissions', share: 'Screen sharing' };
+  const labels = { sleep: 'Memory saver', reset: 'Account settings', history: 'Browser history', send: 'AI message', replace: 'AI connection', help: 'Linking help', media: 'App permissions', share: 'Screen sharing' };
   let currentId, answering;
 
   // The screen-share picker: windows or screens as preview cards, one chosen, then Share.
@@ -147,7 +148,7 @@ const renderPrompt = (() => {
       ['WhatsApp and WhatsApp Business', 'Choose Personal in Relay. On your phone, open WhatsApp → Settings (or ⋮) → Linked devices → Link a device. Scan the QR code on your computer. For Business, repeat with WhatsApp Business.'],
       ['Messenger, Instagram and LinkedIn', 'Use your Facebook or Instagram account for Messenger and Instagram. Sign in to LinkedIn with your LinkedIn email and password.'],
       ['Telegram and Discord', 'For Telegram, open Settings → Devices → Add Device on your phone and scan the QR code. For Discord, sign in with email and password or scan the QR code with the Discord app.'],
-      ['Mail, video and the web', chrome + ' Sign in to Yahoo Mail and Outlook with your email and password. Twitch and Kick work without signing in. Amazon Shopping has its own login. Browser opens any website: type an address or a search in the field at the bottom (' + (apple ? '⌘L' : 'Ctrl+L') + '). In Browser, Amazon, Messenger, Instagram, LinkedIn, Twitch and Kick, use the arrows at the bottom to go back or forward.'],
+      ['Mail, video and the web', chrome + ' Sign in to Yahoo Mail and Outlook with your email and password. Twitch, Kick and Reddit work without signing in. Amazon Shopping has its own login. Browser opens any website: type an address or a search in the field at the bottom (' + (apple ? '⌘L' : 'Ctrl+L') + '). It reopens on the last page, and its clock button (' + (apple ? '⌘Y' : 'Ctrl+H') + ') shows your history. In Browser, Amazon, Reddit, Messenger, Instagram, LinkedIn, Twitch and Kick, use the arrows at the bottom to go back or forward.'],
       ['Shortcuts and closing Relay', (apple ? 'Close the window to keep Relay in the Dock. Press ⌘Q to quit.' : 'Close the window to keep Relay in the tray. To quit, right-click the tray icon and choose Quit.') +
         ' Locking closes tabs and pauses notifications. Drag tabs to reorder them. Use ' + (apple ? '⌘1 to ⌘9' : 'Ctrl+1 to Ctrl+9') + ' to choose a tab, Ctrl+Tab to switch, and ' + (apple ? '⌘R' : 'Ctrl+R') + ' to reload.']
     ];

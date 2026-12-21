@@ -3,8 +3,10 @@
 // The Browser tab's tools for an assistant, through the real MCP server against a sample dashboard:
 // snapshots with refs, real mouse clicks (the page checks), dropdowns, a same-site frame, a covered
 // button, hover, drag, waiting, filling a form with one approval, keys, scrolling, screenshots,
-// going back, a tab in the background, Read only, and passwords never read or typed.
+// going back, a tab in the background, Read only, and passwords never read or typed. It starts with
+// the Browser tab closed: Read only leaves it so, and Full access opens it behind the open tab.
 const { _electron } = require('playwright-core');
+const waitForApp = require('./fixtures/wait-for-app.cjs');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -38,7 +40,7 @@ function mcp(profile, name, input = {}) {
 (async () => {
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'relay-browser-tools-'));
   await fs.writeFile(path.join(profile, 'settings.json'), JSON.stringify({
-    claudeAccess: false, activeId: 'browser', theme: 'light', notifications: false, groupApps: true
+    claudeAccess: false, activeId: 'personal', theme: 'light', notifications: false, groupApps: true
   }));
   const app = await _electron.launch({ executablePath: require('electron'),
     args: [path.join(__dirname, 'fixtures', 'browser-main.cjs'), '--hidden'],
@@ -57,7 +59,7 @@ function mcp(profile, name, input = {}) {
     page.setDefaultTimeout(10000);
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-    await page.waitForFunction(async () => (await window.duo.getState()).accounts.find(a => a.id === 'browser').ready);
+    await waitForApp(page, async () => (await window.duo.getState()).accounts.find(a => a.id === 'personal').ready);
     // The tab's page, read from the main process.
     const site = (code) => app.evaluate(({ session, webContents }, code) => webContents.getAllWebContents()
       .find(c => c.session === session.fromPartition('persist:browser')).executeJavaScript(code), code);
@@ -70,8 +72,21 @@ function mcp(profile, name, input = {}) {
       await page.click('#dialog-' + button);
     };
 
-    await page.evaluate(() => window.duo.setAI('mode', 'full'));
-    await page.waitForFunction(async () => (await window.duo.getState()).ai.status === 'ready');
+    const setAI = async (mode) => {
+      await page.evaluate((mode) => window.duo.setAI('mode', mode), mode);
+      await waitForApp(page, async () => (await window.duo.getState()).ai.status === 'ready');
+    };
+    const tab = () => page.evaluate(async () => { const s = await window.duo.getState(); return { active: s.activeId, asleep: s.accounts.find(a => a.id === 'browser').asleep }; });
+    await setAI('read');
+    assert.equal((await tool('browser_snapshot')).reason, 'Open this tab in Relay to load it.');
+    assert.deepEqual(await tab(), { active: 'personal', asleep: true });
+    await setAI('full');
+    const opened = await tool('browser_snapshot');
+    assert.equal(opened.url, 'https://www.google.com/', JSON.stringify(opened).slice(0, 300));
+    assert.ok(opened.elements.length > 0);
+    assert.deepEqual(await tab(), { active: 'personal', asleep: false });
+    await page.click('#tab-browser');
+    await waitForApp(page, async () => (await window.duo.getState()).activeId === 'browser');
     const listed = await new Promise((resolve, reject) => {
       const child = execFile(process.execPath, [path.join(dir, 'mcp', 'server.mjs'), '--dev'], { timeout: 10000, windowsHide: true, env: { ...process.env, DUO_TEST_USER_DATA: profile } }, (error, out) => error ? reject(error) : resolve(out));
       child.stdin.end([{ id: 1, method: 'initialize', params: {} }, { id: 2, method: 'tools/list' }].map(m => JSON.stringify({ jsonrpc: '2.0', ...m })).join('\n') + '\n');
@@ -185,19 +200,19 @@ function mcp(profile, name, input = {}) {
     result = await tool('browser_navigate', { url: 'reload' });
     assert.equal(result.url, 'https://example.org/second');
     assert.match((await tool('browser_navigate', { url: 'file:///C:/Windows/win.ini' })).url, /^https:\/\/www\.google\.com\/search/);
-    await page.waitForFunction(async () => (await window.duo.getState()).browse?.address?.startsWith('https://www.google.com/search'));
+    await waitForApp(page, async () => (await window.duo.getState()).browse?.address?.startsWith('https://www.google.com/search'));
 
     // In the background, while another tab is on screen, real clicks still land.
     await tool('browser_navigate', { url: 'example.org/app' });
     await page.click('#tab-personal');
-    await page.waitForFunction(async () => (await window.duo.getState()).activeId === 'personal');
+    await waitForApp(page, async () => (await window.duo.getState()).activeId === 'personal');
     result = await tool('browser_click', { text: 'Transactions' });
     assert.match(result.text, /Transactions panel/);
     assert.equal((await page.evaluate(() => window.duo.getState())).activeId, 'personal');
 
     // Read only: looking works, doing doesn't.
     await page.evaluate(() => window.duo.setAI('mode', 'read'));
-    await page.waitForFunction(async () => (await window.duo.getState()).ai.status === 'ready');
+    await waitForApp(page, async () => (await window.duo.getState()).ai.status === 'ready');
     assert.equal((await tool('browser_snapshot')).url, 'https://example.org/app');
     assert.equal((await tool('browser_screenshot')).mimeType, 'image/jpeg');
     for (const [name, input] of [['browser_click', { text: 'Overview' }], ['browser_navigate', { url: 'back' }], ['browser_type', { field: 'Name', text: 'x' }], ['browser_hover', { text: 'Menu' }]]) {
@@ -206,7 +221,7 @@ function mcp(profile, name, input = {}) {
     // And the tools stay in the Browser tab: other tabs refuse them at Relay.
     await page.evaluate(() => window.duo.setAI('mode', 'off'));
     assert.deepEqual(errors, []);
-    console.log('PASS browser tools: snapshot with refs and frames, real clicks by text, ref and point, dropdown, covered button, hover, drag, wait, one-approval form fill, Cancel, keys, wheel scroll, screenshot, back/forward/reload, background tab, Read only, passwords never read or typed');
+    console.log('PASS browser tools: the closed tab opened behind the open one with Full access only, snapshot with refs and frames, real clicks by text, ref and point, dropdown, covered button, hover, drag, wait, one-approval form fill, Cancel, keys, wheel scroll, screenshot, back/forward/reload, background tab, Read only, passwords never read or typed');
   } finally {
     await app.close();
     await fs.rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

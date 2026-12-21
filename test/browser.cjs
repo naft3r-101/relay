@@ -5,6 +5,7 @@
 // Then an assistant through the real MCP server: it reads, opens, clicks and types (after approval),
 // and never sees or types a password.
 const { _electron } = require('playwright-core');
+const waitForApp = require('./fixtures/wait-for-app.cjs');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -55,15 +56,15 @@ function mcp(profile, name, input) {
     // The tab's page, read through the main process, so it works whichever address it is on.
     const site = (code) => app.evaluate(({ session, webContents }, code) => webContents.getAllWebContents()
       .find(c => c.session === session.fromPartition('persist:browser')).executeJavaScript(code), code);
-    const at = (href) => page.waitForFunction(async (href) => (await window.duo.getState()).browse?.address === href &&
-      document.getElementById('address').value === href, href);
+    const at = (href) => waitForApp(page, async (href) => (await window.duo.getState()).browse?.address === href &&
+      document.getElementById('address').value === href, href, { timeout: 10000 });
     const go = async (text) => {
       await page.fill('#address', text);
       await page.press('#address', 'Enter');
     };
 
     await page.waitForSelector('#tab-browser[aria-selected=true]');
-    await page.waitForFunction(async () => (await window.duo.getState()).accounts.find(a => a.id === 'browser').ready);
+    await waitForApp(page, async () => (await window.duo.getState()).accounts.find(a => a.id === 'browser').ready);
     await at('https://www.google.com/');
     // The tab's own page; Playwright follows it from one address to the next.
     const view = app.windows().find(w => w.url() === 'https://www.google.com/');
@@ -99,7 +100,7 @@ function mcp(profile, name, input) {
     await page.click('#site-forward');
     await at('https://example.net/popup');
     await page.click('#reload');
-    await page.waitForFunction(async () => !(await window.duo.getState()).accounts.find(a => a.id === 'browser').loading);
+    await waitForApp(page, async () => !(await window.duo.getState()).accounts.find(a => a.id === 'browser').loading);
     await at('https://example.net/popup');
 
     // A title with a number in it isn't unread messages, and no site gets the camera or notifications.
@@ -156,7 +157,7 @@ function mcp(profile, name, input) {
     await at('https://www.google.com/search?q=file%3A%2F%2F%2FC%3A%2FWindows%2Fwin.ini');
     // An assistant with Full access and Browser ticked (a new profile ticks every app).
     await page.evaluate(() => window.duo.setAI('mode', 'full'));
-    await page.waitForFunction(async () => (await window.duo.getState()).ai.status === 'ready');
+    await waitForApp(page, async () => (await window.duo.getState()).ai.status === 'ready');
     const ai = (name, input) => mcp(profile, name, { tab: 'browser', ...input });
     assert.ok((await mcp(profile, 'list_tabs', {})).tabs.some(t => t.id === 'browser'));
     let result = await ai('open_chat', { name: 'https://example.org/form' });
@@ -213,7 +214,7 @@ function mcp(profile, name, input) {
     assert.match(result.text, /New window/);
     // Read only reads, and nothing more.
     await page.evaluate(() => window.duo.setAI('mode', 'read'));
-    await page.waitForFunction(async () => (await window.duo.getState()).ai.status === 'ready');
+    await waitForApp(page, async () => (await window.duo.getState()).ai.status === 'ready');
     assert.equal((await ai('read_tab', {})).url, 'https://example.net/popup');
     assert.match((await ai('open_chat', { name: 'Buy now' })).error, /access level/);
     assert.match((await ai('send_message', { name: 'Search', text: 'x' })).error, /access level/);

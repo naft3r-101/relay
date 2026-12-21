@@ -32,6 +32,7 @@ if (location.pathname.endsWith('/locked.html')) {
     reload: () => ipcRenderer.invoke('duo:reload'),
     browse: (offset) => ipcRenderer.invoke('duo:browse', offset),
     go: (text) => ipcRenderer.invoke('duo:go', text),
+    history: (action, value) => ipcRenderer.invoke('duo:history', action, value),
     onFocusAddress: (callback) => { ipcRenderer.on('duo:focus-address', () => callback()); },
     zoom: (step) => ipcRenderer.invoke('duo:zoom', step),
     help: () => ipcRenderer.invoke('duo:help'),

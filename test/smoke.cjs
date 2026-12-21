@@ -29,8 +29,8 @@ const ON_DEMAND = ACCOUNTS.filter((account) => account.lazy).map((account) => ac
 const SITES = ACCOUNTS.filter((account) => !account.external && !account.docked);
 const MAIL = ACCOUNTS.filter((account) => account.mail).map((account) => account.id);
 const PARTITIONS = SITES.map(({ id, partition }) => ({ id, partition }));
-const afterDrag = ['instagram', 'personal', 'messenger', 'telegram', 'discord', 'business', 'linkedin', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser', 'youtube', 'twitch', 'kick'];
-const afterKeyboard = ['instagram', 'personal', 'messenger', 'telegram', 'business', 'discord', 'linkedin', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser', 'youtube', 'twitch', 'kick'];
+const afterDrag = ['instagram', 'personal', 'messenger', 'telegram', 'discord', 'business', 'linkedin', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser', 'youtube', 'twitch', 'kick', 'reddit'];
+const afterKeyboard = ['instagram', 'personal', 'messenger', 'telegram', 'business', 'discord', 'linkedin', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser', 'youtube', 'twitch', 'kick', 'reddit'];
 let profile;
 let application;
 const report = { checks: [], errors: [] };

@@ -51,7 +51,7 @@ Run `npm test` for the unit suite. The following tests launch Electron with temp
 | `npm run test:focus` | Mode picker, keyboard input, Do Not Disturb, Focus and restoring tabs and alerts |
 | `npm run test:themes` | Transitions, motion preferences, colors and schedules |
 | `npm run test:amazon` | Store navigation, account isolation and toolbar layout |
-| `npm run test:browser` | Browser address field and searches, links and new windows in the tab, reload in place, blocked camera and notifications, Ctrl+L, footer layout, and every `browser_` tool through the MCP server on a sample dashboard |
+| `npm run test:browser` | Browser address field and searches, links and new windows in the tab, reload in place, blocked camera and notifications, Ctrl+L, footer layout, and every `browser_` tool through the MCP server on a sample dashboard, and the history panel and last page across a restart |
 | `npm run test:persistence` | Cookies, local storage and IndexedDB across normal exit, abrupt termination and simulated Windows shutdown |
 
 The persistence test checks the browser’s storage APIs without manually flushing credentials. It cannot establish whether a service will keep a real login valid.

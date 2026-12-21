@@ -81,6 +81,7 @@ app.whenReady().then(() => {
       ses.protocol.handle(scheme, (request) => {
         if (!isAccountURL(account, request.url)) return new Response('', { status: 403 });
         const url = new URL(request.url);
+        if (url.hostname === 'down.example') return Response.error(); // A site that no longer answers.
         const html = account.anySite ? (url.hostname === 'example.org' && url.pathname === '/app' ? APP : url.hostname === 'example.org' && url.pathname === '/frame' ? FRAME : page(url))
           : `<!doctype html><html lang="en"><head><title>${account.title} fixture</title></head><body>Offline test</body></html>`;
         return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } });

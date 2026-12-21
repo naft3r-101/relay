@@ -19,11 +19,13 @@ const ACCOUNTS = Object.freeze([
   // docked: a Chrome window shown inside this one (chrome-dock.cjs); only Windows can do that.
   // Google refuses to sign anyone in inside an app ("This browser or app may not be secure").
   Object.freeze({ id: 'youtube', label: 'YouTube', title: 'YouTube', kind: 'youtube', brand: '#ff0033', docked: process.platform === 'win32', external: process.platform !== 'win32', url: 'https://www.youtube.com/', partition: 'persist:youtube', hosts: Object.freeze(['.youtube.com']) }),
-  // media: for watching, not chatting. These tabs load the first time they are opened (Twitch's and
+  // media: for watching and browsing, not chatting. These tabs load the first time they are opened (Twitch's and
   // Kick's front pages start playing a stream by themselves), a number in their title isn't unread
   // messages, and assistants can't send there.
   Object.freeze({ id: 'twitch', label: 'Twitch', title: 'Twitch', kind: 'stream', brand: '#9146ff', browse: true, media: true, lazy: true, url: 'https://www.twitch.tv/', partition: 'persist:twitch', hosts: Object.freeze(['.twitch.tv']) }),
   Object.freeze({ id: 'kick', label: 'Kick', title: 'Kick', kind: 'stream', brand: '#53fc19', browse: true, media: true, lazy: true, url: 'https://kick.com/', partition: 'persist:kick', hosts: Object.freeze(['.kick.com']) }),
+  // redd.it holds Reddit's own pictures and videos. Its links to other sites go to the browser.
+  Object.freeze({ id: 'reddit', label: 'Reddit', title: 'Reddit', kind: 'reddit', brand: '#ff4500', browse: true, media: true, lazy: true, url: 'https://www.reddit.com/', partition: 'persist:reddit', hosts: Object.freeze(['.reddit.com', '.redd.it']) }),
   // Google's refusal covers Gmail too, so it opens in Chrome like YouTube.
   Object.freeze({ id: 'gmail', label: 'Gmail', title: 'Gmail', kind: 'gmail', brand: '#ea4335', docked: process.platform === 'win32', external: process.platform !== 'win32', url: 'https://mail.google.com/mail/', partition: 'persist:gmail', hosts: Object.freeze(['mail.google.com']) }),
   // mail: assistants can read these but not send.
@@ -40,8 +42,8 @@ const ACCOUNTS = Object.freeze([
   Object.freeze({ id: 'browser', label: 'Browser', title: 'Browser', kind: 'browser', brand: '#0d9488', browse: true, lazy: true, anySite: true, url: 'https://www.google.com/', partition: 'persist:browser', hosts: Object.freeze([]) })
 ]);
 
-// Meta's outbound-link redirectors belong in the user's browser, not inside a tab.
-const LINK_SHIMS = new Set(['l.facebook.com', 'lm.facebook.com', 'l.instagram.com', 'l.messenger.com']);
+// Meta's and Reddit's outbound-link redirectors belong in the user's browser, not inside a tab.
+const LINK_SHIMS = new Set(['out.reddit.com', 'l.facebook.com', 'lm.facebook.com', 'l.instagram.com', 'l.messenger.com']);
 // LinkedIn's are paths on its own site: the link redirect and the "leaving LinkedIn" page.
 const LINKEDIN_SHIM = /^\/(?:redir\/redirect|safety\/go)(?:\/|$)/;
 const isLinkedInShim = (url) => (url.hostname === 'linkedin.com' || url.hostname.endsWith('.linkedin.com')) && LINKEDIN_SHIM.test(url.pathname);

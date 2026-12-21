@@ -51,6 +51,27 @@
     .toolbar { gap: 8px; padding-inline: 14px; }
   }
 }
+/* A sixteenth closes the icons up in a wider window, and takes the last gaps in the narrowest. */
+.app-header:has(:nth-child(16 of .account-tab:not([hidden]))) {
+  @media (max-width: 1465px) {
+    .session-note { display: none; }
+    #frame-scene { right: 342px; }
+  }
+  @media (max-width: 1310px) {
+    .help-button { width: 34px; padding: 0; border: none; background: transparent; }
+    .help-button span { position: absolute; clip-path: inset(50%); }
+    #frame-scene { right: 264px; }
+  }
+  @media (max-width: 1200px) {
+    .tabs { gap: 2px; }
+    .account-tab { width: 40px; }
+  }
+  @media (max-width: 1050px) {
+    .tabs { gap: 0; }
+    .tab-divider { margin-inline: 1px; }
+    .toolbar { gap: 8px; padding-inline: 14px; }
+  }
+}
 
 #focus-mode {
   display: inline-flex;
