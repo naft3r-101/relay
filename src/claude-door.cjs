@@ -3,7 +3,9 @@
 // Local service for MCP clients. Relay checks the current profile, mode and app on each request.
 // The app still refuses a debugging port, which would hand any program every page and
 // cookie. This door can list the tabs, read what a tab shows, open a chat by name (or a
-// link on the tab's own site) and send a text message in a chat, nothing else. It listens
+// link on the tab's own site) and send a text message in a chat, nothing else. In the Browser
+// tab, opening also takes any web address or clicks a link or button, and sending types into a
+// field, never a password field. It listens
 // on 127.0.0.1 only, needs the token
 // written to the user's own profile (rotated when permissions change), and
 // turns away web pages (an Origin header or a Host other than 127.0.0.1).
@@ -13,6 +15,8 @@ const fs = require('node:fs');
 
 const MAX_BODY = 32768;
 const MAX_TEXT = 4000;
+// A chat name, or a web address to open, which can be long.
+const MAX_NAME = 2048;
 
 class DoorError extends Error {
   constructor(status, message) {
@@ -62,11 +66,12 @@ function createClaudeDoor({ file, listTabs, readTab, openChat, sendMessage }) {
     if (!id && req.method === 'GET') return { tabs: listTabs() };
     if (id && !action && req.method === 'GET') return readTab(id);
     if (id && (action === 'open' || action === 'send') && req.method === 'POST') {
-      const { name, text } = await readBody(req);
-      if (typeof name !== 'string' || !name.trim() || name.length > 200) throw new DoorError(400, 'Give the chat name');
+      const { name, text, submit } = await readBody(req);
+      if (typeof name !== 'string' || !name.trim() || name.length > MAX_NAME) throw new DoorError(400, 'Give the chat name');
       if (action === 'open') return openChat(id, name.trim());
       if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT) throw new DoorError(400, `Give the message text (up to ${MAX_TEXT} characters)`);
-      return sendMessage(id, name.trim(), text.replace(/\r\n?/g, '\n').trim(), signal);
+      // Browser only: Enter after typing, unless the request says false.
+      return sendMessage(id, name.trim(), text.replace(/\r\n?/g, '\n').trim(), signal, submit !== false);
     }
     throw new DoorError(404, 'Not found');
   }
@@ -274,4 +279,91 @@ function composerInPage(action) {
   return { ok: true };
 }
 
-module.exports = { createClaudeDoor, readInPage, openInPage, drawnInPage, focusSearchInPage, composerInPage };
+// The Browser tab's page: its text, links, buttons and form fields. A password field shows
+// that it is one, never what it holds, even after "show password" makes it a text field.
+function browserReadInPage() {
+  const LIMIT = 40000;
+  const tidy = (text) => String(text || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  const line = (text, max = 160) => { const one = String(text || '').replace(/\s+/g, ' ').trim(); return one.length > max ? `${one.slice(0, max)}…` : one; };
+  const shown = (element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden';
+  const isPassword = (element) => element.type === 'password' || /password/i.test(element.getAttribute('autocomplete') || '') || /passw|pwd|passcode/i.test(`${element.name || ''} ${element.id || ''}`);
+  const labelOf = (element) => {
+    const byIds = (ids) => String(ids || '').split(/\s+/).map((id) => document.getElementById(id)?.innerText || '').join(' ');
+    return [element.getAttribute('aria-label'), byIds(element.getAttribute('aria-labelledby')), element.labels?.[0]?.innerText, element.placeholder, element.title, element.name]
+      .map((text) => line(text, 120)).find(Boolean) || '';
+  };
+  const text = tidy(document.body?.innerText);
+  const links = [];
+  const seen = new Set();
+  for (const link of document.querySelectorAll('a[href]')) {
+    if (links.length >= 150) break;
+    if (!/^https?:/i.test(link.href) || seen.has(link.href) || !shown(link)) continue;
+    const label = line(link.innerText || link.getAttribute('aria-label') || link.title || link.querySelector('img[alt]')?.alt, 120);
+    if (!label) continue;
+    seen.add(link.href);
+    links.push({ text: label, href: link.href });
+  }
+  const buttons = [...new Set([...document.querySelectorAll('button, input[type="submit"], input[type="button"], [role="button"]')].filter(shown)
+    .map((button) => line(button.innerText || button.value || button.getAttribute('aria-label') || button.title, 80)).filter(Boolean))].slice(0, 80);
+  const fields = [...document.querySelectorAll('input, textarea, select, [contenteditable="true"], [contenteditable=""]')]
+    .filter((field) => shown(field) && !['hidden', 'submit', 'button', 'reset', 'image'].includes(field.type)).slice(0, 60).map((field) => {
+      const about = { label: labelOf(field), type: field.tagName === 'INPUT' ? field.type : field.tagName.toLowerCase() };
+      if (isPassword(field)) return { label: about.label, password: true };
+      if (field.type === 'checkbox' || field.type === 'radio') return { ...about, checked: field.checked };
+      const value = field.tagName === 'SELECT' ? field.selectedOptions[0]?.text : field.value ?? field.innerText;
+      return { ...about, value: line(value, 300) };
+    });
+  return { pageTitle: document.title, text: text.length > LIMIT ? `${text.slice(0, LIMIT)}\n[cut]` : text, links, buttons, fields };
+}
+
+// Clicks the link, button, tab or box whose text or label matches, the smallest one first.
+// A link that would open a new window comes back as its address, for Relay to open in the tab.
+function clickInPage(name) {
+  const wanted = String(name).replace(/\s+/g, ' ').trim().toLowerCase();
+  const shown = (element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden';
+  const labels = (element) => [element.innerText, element.value, element.getAttribute('aria-label'), element.title, element.querySelector('img[alt]')?.alt]
+    .flatMap((text) => String(text || '').split('\n')).map((text) => text.replace(/\s+/g, ' ').trim().toLowerCase()).filter(Boolean);
+  const candidates = [...document.querySelectorAll('a[href], button, input[type="submit"], input[type="button"], input[type="checkbox"], input[type="radio"], summary, label, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"]')]
+    .filter((element) => shown(element) && !element.disabled);
+  const exact = candidates.filter((element) => labels(element).includes(wanted));
+  const found = exact.length ? exact : candidates.filter((element) => labels(element).some((text) => text.includes(wanted)));
+  const target = found.sort((a, b) => String(a.innerText || '').length - String(b.innerText || '').length)[0];
+  if (!target) return { opened: false, reason: 'Nothing on the page shown now has that text or label.', visible: [...new Set(candidates.map((element) => labels(element)[0]).filter(Boolean))].slice(0, 60) };
+  const clicked = labels(target)[0] || name;
+  if (target.matches('a[href]') && /^https?:/i.test(target.href) && ['_blank', '_new'].includes(target.target)) return { opened: true, clicked, href: target.href };
+  target.scrollIntoView({ block: 'center' });
+  target.click();
+  return { opened: true, clicked };
+}
+
+// A form field in the Browser tab: 'find' looks for the field whose label, placeholder or name
+// matches, 'focus' also puts the cursor in it, and 'text' says what the focused field holds.
+// Password fields are never focused or read.
+function fieldInPage(action, name) {
+  const isPassword = (element) => element.type === 'password' || /password/i.test(element.getAttribute('autocomplete') || '') || /passw|pwd|passcode/i.test(`${element.name || ''} ${element.id || ''}`);
+  const editable = (element) => (element.matches('textarea, [contenteditable="true"], [contenteditable=""]') ||
+    (element.tagName === 'INPUT' && !['hidden', 'submit', 'button', 'reset', 'image', 'checkbox', 'radio', 'file', 'range', 'color'].includes(element.type))) &&
+    !element.disabled && !element.readOnly && element.getClientRects().length > 0;
+  if (action === 'text') {
+    const field = document.activeElement;
+    if (!field || !editable(field) || isPassword(field)) return { ok: false };
+    return { ok: true, text: String(field.value ?? field.innerText ?? '').trim() };
+  }
+  const line = (text) => String(text || '').replace(/\s+/g, ' ').trim();
+  const labelOf = (element) => {
+    const byIds = (ids) => String(ids || '').split(/\s+/).map((id) => document.getElementById(id)?.innerText || '').join(' ');
+    return [element.getAttribute('aria-label'), byIds(element.getAttribute('aria-labelledby')), element.labels?.[0]?.innerText, element.placeholder, element.title, element.name]
+      .map(line).find(Boolean) || '';
+  };
+  const wanted = line(name).toLowerCase();
+  const fields = [...document.querySelectorAll('input, textarea, [contenteditable="true"], [contenteditable=""]')].filter(editable)
+    .map((element) => ({ element, label: labelOf(element) }));
+  const match = fields.find((field) => field.label.toLowerCase() === wanted) || fields.find((field) => field.label.toLowerCase().includes(wanted));
+  if (!match) return { ok: false, reason: 'No field by that name on the page shown now.', visible: [...new Set(fields.map((field) => field.label).filter(Boolean))].slice(0, 40) };
+  if (isPassword(match.element)) return { ok: false, reason: 'Relay never types into a password field. Ask the user to type it.' };
+  if (action !== 'focus') return { ok: true, field: match.label };
+  match.element.focus();
+  return { ok: document.activeElement === match.element || match.element.contains(document.activeElement), field: match.label };
+}
+
+module.exports = { createClaudeDoor, readInPage, openInPage, drawnInPage, focusSearchInPage, composerInPage, browserReadInPage, clickInPage, fieldInPage };

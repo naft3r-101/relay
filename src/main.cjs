@@ -17,7 +17,7 @@ const assistant = require('./ai-connect.cjs');
 const { createUpdates, installedUpdater } = require('./updates.cjs');
 const { createPrompts } = require('./prompts.cjs');
 const { createPeople } = require('./people.cjs');
-const { createClaudeDoor, readInPage, openInPage, drawnInPage, focusSearchInPage, composerInPage } = require('./claude-door.cjs');
+const { createClaudeDoor, readInPage, openInPage, drawnInPage, focusSearchInPage, composerInPage, browserReadInPage, clickInPage, fieldInPage } = require('./claude-door.cjs');
 const { openInChrome } = require('./chrome-window.cjs');
 const { createDocks } = require('./chrome-dock.cjs');
 
@@ -1422,7 +1422,7 @@ function startAI() {
   const lifetime = new AbortController();
   const current = () => !lifetime.signal.aborted && !people.locked && aiProfile() === profile;
   const bridge = { lifetime, status: 'starting', busy: new Set() };
-  async function perform(id, action, name, text, request) {
+  async function perform(id, action, name, text, request, submit = true) {
     const account = accounts.get(id);
     const signal = request ? AbortSignal.any([lifetime.signal, request, AbortSignal.timeout(80000)]) : lifetime.signal;
     function check() {
@@ -1441,17 +1441,25 @@ function startAI() {
       if (action === 'send') {
         if (account.media || account.mail || account.kind === 'shopping') return { id, sent: false, reason: 'Sending is unavailable in ' + account.title + '.' };
         if (account.asleep) return { id, sent: false, reason: notLoaded(account) };
-        const approved = await ask({
-          kind: 'send', accept: 'Send', signal,
-          title: 'Send a message to ' + name + ' on ' + account.title + '?', detail: text
-        });
+        // In the Browser, typing goes into a form field, and Enter can submit it. Ask only about a
+        // field that is there and isn't a password field.
+        if (account.anySite) {
+          const contents = aiContents(account);
+          if (!contents) return { id, sent: false, reason: notLoaded(account) };
+          const field = await runInTab(contents, fieldInPage, 'find', name);
+          check();
+          if (!field?.ok) return { id, sent: false, reason: field?.reason || 'No field by that name on the page shown now.', ...(field?.visible ? { visible: field.visible } : {}) };
+        }
+        const approved = await ask(account.anySite
+          ? { kind: 'send', accept: 'Type', signal, title: `Type in ${name} on ${account.title}${submit ? ' and press Enter' : ''}?`, detail: text }
+          : { kind: 'send', accept: 'Send', signal, title: 'Send a message to ' + name + ' on ' + account.title + '?', detail: text });
         check();
-        if (!approved) return { id, sent: false, reason: 'Send cancelled in Relay.' };
+        if (!approved) return { id, sent: false, reason: account.anySite ? 'Typing cancelled in Relay.' : 'Send cancelled in Relay.' };
       }
       const result = await drawnForAI(id, () => {
         if (action === 'read') return aiRead(id, check);
         if (action === 'open') return aiOpen(id, name, check);
-        return aiSend(id, name, text, check);
+        return account.anySite ? aiType(id, name, text, submit, check) : aiSend(id, name, text, check);
       });
       check();
       return result;
@@ -1464,7 +1472,7 @@ function startAI() {
     file, listTabs: () => current() ? aiTabs() : [],
     readTab: id => perform(id, 'read'),
     openChat: (id, name) => perform(id, 'open', name),
-    sendMessage: (id, name, text, signal) => perform(id, 'send', name, text, signal)
+    sendMessage: (id, name, text, signal, submit) => perform(id, 'send', name, text, signal, submit)
   });
   aiBridge = bridge;
   bridge.door.start().then(() => {
@@ -1562,8 +1570,16 @@ async function aiRead(id, check) {
   if (!contents) return { ...about, ready: false, error: notLoaded(account) };
   await drawFor(contents, READ_DRAW);
   check();
-  const page = await runInTab(contents, readInPage);
+  const page = await runInTab(contents, account.anySite ? browserReadInPage : readInPage);
   return { ...about, ready: true, url: contents.getURL(), ...page };
+}
+
+// After a click or Enter in the Browser tab, wait for the page it started (15 s at most).
+async function settle(contents) {
+  const start = Date.now();
+  await wait(300);
+  while (!contents.isDestroyed() && contents.isLoading() && Date.now() - start < 15000) await wait(200);
+  if (!contents.isDestroyed()) await drawFor(contents, READ_DRAW);
 }
 
 async function aiOpen(id, name, check) {
@@ -1571,8 +1587,9 @@ async function aiOpen(id, name, check) {
   if (!account) return null;
   const contents = aiContents(account);
   if (!contents) return { id, opened: false, reason: notLoaded(account) };
-  // A link to a page on the tab's own site (a Discord message link, say) opens that page.
-  if (/^https:\/\//i.test(name)) {
+  // A link to a page on the tab's own site (a Discord message link, say) opens that page. The
+  // Browser takes any web address.
+  if ((account.anySite ? /^https?:\/\//i : /^https:\/\//i).test(name)) {
     if (!isAccountURL(account, name)) return { id, opened: false, reason: `That link isn’t on ${account.title}’s own site.` };
     try {
       await contents.loadURL(name);
@@ -1582,6 +1599,22 @@ async function aiOpen(id, name, check) {
     await drawFor(contents, OPEN_SETTLE);
     check();
     return { opened: true, chat: name, ...(await aiRead(id, check)) };
+  }
+  // In the Browser a name is a link, button or other control to click.
+  if (account.anySite) {
+    await drawFor(contents, READ_DRAW);
+    check();
+    const clicked = await runInTab(contents, clickInPage, name);
+    check();
+    if (!clicked?.opened) return { id, ...clicked };
+    // A link that opens a new window opens in the tab, as the user's click would.
+    if (clicked.href) {
+      if (!isAccountURL(account, clicked.href)) return { id, opened: false, reason: 'That link isn’t a web page.' };
+      try { await contents.loadURL(clicked.href); } catch { return { id, opened: false, reason: 'That link didn’t open.' }; }
+    }
+    await settle(contents);
+    check();
+    return { ...clicked, ...(await aiRead(id, check)) };
   }
   // On a store page a name could match Buy Now or Place your order, so Amazon opens links only.
   if (account.media || account.kind === 'shopping') return { id, opened: false, reason: `${account.title} has no chat list. Give an https link on its own site instead.` };
@@ -1608,6 +1641,34 @@ async function aiOpen(id, name, check) {
   await drawFor(contents, OPEN_SETTLE);
   check();
   return { ...result, ...(await aiRead(id, check)) };
+}
+
+// Types into a form field in the Browser tab, replacing what it held, then presses Enter unless
+// told not to. It never types into a password field, and doesn't press Enter when the field
+// doesn't hold exactly the text given.
+async function aiType(id, name, text, submit, check) {
+  const account = accounts.get(id);
+  if (!account) return null;
+  const contents = aiContents(account);
+  if (!contents) return { id, sent: false, reason: notLoaded(account) };
+  await drawFor(contents, READ_DRAW);
+  check();
+  const field = await runInTab(contents, fieldInPage, 'focus', name);
+  check();
+  if (!field?.ok) return { id, sent: false, reason: field?.reason || 'Couldn’t put the cursor in that field.', ...(field?.visible ? { visible: field.visible } : {}) };
+  await clearFocused(contents);
+  check();
+  await contents.insertText(text);
+  await drawFor(contents, 300);
+  check();
+  const typed = await runInTab(contents, fieldInPage, 'text');
+  if (!typed?.ok || !sameText(typed.text, text)) return { id, field: field.field, sent: false, reason: 'The field didn’t take the text exactly as written, so Enter wasn’t pressed.', typed: typed?.text };
+  if (submit) {
+    pressKey(contents, 'Return');
+    await settle(contents);
+    check();
+  }
+  return { ...(await aiRead(id, check)), field: field.field, typed: true, sent: submit };
 }
 
 // Sends one text message the way the user would: open the chat, type, press Send. It stops

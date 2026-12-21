@@ -11,6 +11,12 @@ const page = (url) => `<!doctype html><html lang="en"><head><title>${url.hostnam
 <h1 id="where">${url.href}</h1>
 <a id="next" href="https://example.org/next">Next page</a>
 <a id="popup" href="https://example.net/popup" target="_blank">New window</a>
+<form id="find" action="https://example.org/search"><label>Search <input name="q"></label><button>Go</button></form>
+<form id="login"><label>Email <input name="email" value="me@example.org"></label>
+<label>Password <input type="password" name="pw" value="hunter2-secret"></label>
+<label>Shown password <input type="text" name="password2" value="shown-secret"></label>
+<button type="button">Sign in</button></form>
+<a href="https://example.org/bought">Buy now</a>
 </body></html>`;
 
 app.whenReady().then(() => {

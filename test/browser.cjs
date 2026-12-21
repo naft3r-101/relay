@@ -2,13 +2,33 @@
 
 // The Browser tab with sample pages: the address field, searches, links and new windows staying in
 // the tab, Back and Forward, reload keeping the page, no camera or notifications, and a bar that fits.
+// Then an assistant through the real MCP server: it reads, opens, clicks and types (after approval),
+// and never sees or types a password.
 const { _electron } = require('playwright-core');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const { execFile } = require('node:child_process');
 const dir = path.resolve(__dirname, '..');
 const errors = [];
+// One MCP tool call through the real server, against this test's own profile.
+function mcp(profile, name, input) {
+  const lines = [
+    { id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'offline-test', version: '1' } } },
+    { id: 2, method: 'tools/call', params: { name, arguments: input } }
+  ].map(m => JSON.stringify({ jsonrpc: '2.0', ...m })).join('\n') + '\n';
+  return new Promise((resolve, reject) => {
+    const child = execFile(process.execPath, [path.join(dir, 'mcp', 'server.mjs'), '--dev'], {
+      timeout: 30000, windowsHide: true, env: { ...process.env, DUO_DOOR_FILE: '', DUO_TEST_USER_DATA: profile }
+    }, (error, out) => {
+      if (error) return reject(error);
+      const { result } = JSON.parse(out.trim().split('\n').find(line => JSON.parse(line).id === 2));
+      resolve(result.isError ? { error: result.content[0].text } : JSON.parse(result.content[0].text));
+    });
+    child.stdin.end(lines);
+  });
+}
 
 (async () => {
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'relay-browser-'));
@@ -134,8 +154,73 @@ const errors = [];
     await page.waitForSelector('#address', { state: 'hidden' });
     await page.click('#tab-browser');
     await at('https://www.google.com/search?q=file%3A%2F%2F%2FC%3A%2FWindows%2Fwin.ini');
+    // An assistant with Full access and Browser ticked (a new profile ticks every app).
+    await page.evaluate(() => window.duo.setAI('mode', 'full'));
+    await page.waitForFunction(async () => (await window.duo.getState()).ai.status === 'ready');
+    const ai = (name, input) => mcp(profile, name, { tab: 'browser', ...input });
+    assert.ok((await mcp(profile, 'list_tabs', {})).tabs.some(t => t.id === 'browser'));
+    let result = await ai('open_chat', { name: 'https://example.org/form' });
+    assert.equal(result.opened, true, JSON.stringify(result));
+    await at('https://example.org/form');
+    result = await ai('read_tab', {});
+    assert.equal(result.url, 'https://example.org/form');
+    assert.match(result.text, /Next page/);
+    assert.ok(result.links.some(l => l.text === 'Next page' && l.href === 'https://example.org/next'), JSON.stringify(result.links));
+    assert.ok(result.buttons.includes('Sign in'));
+    assert.deepEqual(result.fields.find(f => f.label === 'Email'), { label: 'Email', type: 'text', value: 'me@example.org' });
+    assert.deepEqual(result.fields.filter(f => f.password).map(f => f.label), ['Password', 'Shown password']);
+    assert.doesNotMatch(JSON.stringify(result), /hunter2|shown-secret/);
+    // Password fields are refused before anyone is asked.
+    for (const field of ['Password', 'Shown password']) {
+      result = await ai('send_message', { name: field, text: 'guess' });
+      assert.equal(result.sent, false);
+      assert.match(result.reason, /never types into a password field/);
+    }
+    assert.equal(await page.evaluate(() => document.getElementById('relay-dialog').open), false);
+    assert.equal(await site('document.querySelector("[name=pw]").value'), 'hunter2-secret');
+    // Typing asks first, with the exact text; Cancel types nothing.
+    const answer = async (title, detail, button) => {
+      await page.waitForSelector('#relay-dialog[open]');
+      assert.equal(await page.textContent('#dialog-title'), title);
+      assert.equal(await page.textContent('#dialog-detail'), detail);
+      assert.equal((await page.textContent('#dialog-accept')).trim(), 'Type');
+      await page.click('#dialog-' + button);
+    };
+    [result] = await Promise.all([ai('send_message', { name: 'Search', text: 'relay test' }), answer('Type in Search on Browser and press Enter?', 'relay test', 'cancel')]);
+    assert.deepEqual([result.sent, result.reason], [false, 'Typing cancelled in Relay.']);
+    assert.equal(await site('document.querySelector("[name=q]").value'), '');
+    // Without Enter, one field of a form is filled and nothing is submitted.
+    [result] = await Promise.all([ai('send_message', { name: 'Email', text: 'new@example.org', submit: false }), answer('Type in Email on Browser?', 'new@example.org', 'accept')]);
+    assert.deepEqual([result.typed, result.sent, result.field, result.url], [true, false, 'Email', 'https://example.org/form'], JSON.stringify(result));
+    assert.equal(await site('document.querySelector("[name=email]").value'), 'new@example.org');
+    // With Enter, the search goes through.
+    [result] = await Promise.all([ai('send_message', { name: 'Search', text: 'relay test' }), answer('Type in Search on Browser and press Enter?', 'relay test', 'accept')]);
+    assert.equal(result.sent, true, JSON.stringify(result));
+    assert.equal(result.url, 'https://example.org/search?q=relay+test');
+    await at('https://example.org/search?q=relay+test');
+    // Clicking by name: a link, a link that opens a new window (opened in the tab), and nothing.
+    result = await ai('open_chat', { name: 'Next page' });
+    assert.deepEqual([result.opened, result.clicked, result.url], [true, 'next page', 'https://example.org/next'], JSON.stringify(result));
+    result = await ai('open_chat', { name: 'New window' });
+    assert.deepEqual([result.opened, result.url], [true, 'https://example.net/popup'], JSON.stringify(result));
+    result = await ai('open_chat', { name: 'No such button' });
+    assert.equal(result.opened, false);
+    assert.ok(result.visible.includes('buy now'), JSON.stringify(result.visible));
+    // In the background too, while another tab is on screen.
+    await page.click('#tab-personal');
+    result = await ai('read_tab', {});
+    assert.equal(result.url, 'https://example.net/popup');
+    assert.match(result.text, /New window/);
+    // Read only reads, and nothing more.
+    await page.evaluate(() => window.duo.setAI('mode', 'read'));
+    await page.waitForFunction(async () => (await window.duo.getState()).ai.status === 'ready');
+    assert.equal((await ai('read_tab', {})).url, 'https://example.net/popup');
+    assert.match((await ai('open_chat', { name: 'Buy now' })).error, /access level/);
+    assert.match((await ai('send_message', { name: 'Search', text: 'x' })).error, /access level/);
+    assert.equal(await site('location.href'), 'https://example.net/popup');
+    await page.evaluate(() => window.duo.setAI('mode', 'off'));
     assert.deepEqual(errors, []);
-    console.log('PASS Browser address field, search, links and new windows in the tab, back/forward, reload in place, no unread, camera or notifications, Ctrl+L and Escape, fit at four widths');
+    console.log('PASS Browser address field, search, links and new windows in the tab, back/forward, reload in place, no unread, camera or notifications, Ctrl+L and Escape, fit at four widths, and an assistant reads, opens, clicks and types after approval, never sees or types a password, and only reads in Read only');
   } finally {
     await app.close();
     await fs.rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

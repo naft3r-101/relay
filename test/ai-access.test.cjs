@@ -38,6 +38,17 @@ test('app selection and read-only restrictions apply to every operation', () => 
   assert.throws(() => change(state, 'mode', true));
 });
 
+test('Browser joins the allowed apps unticked for a profile saved before it existed', () => {
+  assert.ok(apps.some(app => app.id === 'browser'));
+  const before = { aiAccess: { profile: 'owner', mode: 'full', apps: ['personal', 'amazon'] } };
+  const kept = preferences(before, 'owner');
+  assert.deepEqual(kept.apps, ['personal', 'amazon']);
+  assert.equal(allows(kept, 'browser', 'read'), false);
+  const chosen = change(kept, 'app', 'browser');
+  for (const verb of ['read', 'open', 'send']) assert.equal(allows(chosen, 'browser', verb), true);
+  assert.equal(allows(change(chosen, 'mode', 'read'), 'browser', 'open'), false);
+});
+
 test('copyable setup commands quote paths for PowerShell and macOS', () => {
   const windows = setup("C:/O'Neil/Relay App/server.mjs", 'owner', false, true);
   assert.deepEqual(windows.args, ["C:/O'Neil/Relay App/server.mjs", '--profile=owner']);
