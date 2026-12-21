@@ -1,7 +1,7 @@
 'use strict';
 
 // Shows a site in a real Chrome window that sits inside Relay's own window, where the open app
-// goes. For YouTube and Gmail: Google refuses sign-ins on pages an app draws itself, but this is
+// goes. For YouTube, Reddit and Gmail: Google refuses sign-ins on pages an app draws itself, but this is
 // the user's own Chrome, already signed in. Windows only. The window belongs to Relay's (it stays
 // just above it and minimizes with it), and its title bar is cut off. The user's other Chrome
 // windows are left alone. chrome-dock-helper.cjs does the work, in a process of its own.

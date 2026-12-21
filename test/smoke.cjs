@@ -25,7 +25,7 @@ function removeTestShortcut() {
 const project = path.resolve(__dirname, '..');
 const resultsDirectory = path.join(project, 'test-results');
 const ON_DEMAND = ACCOUNTS.filter((account) => account.lazy).map((account) => account.id);
-// The tabs whose page Relay draws itself; YouTube and Gmail run in Chrome (test/chrome-dock.cjs).
+// The tabs whose page Relay draws itself; YouTube, Gmail and, on Windows, Reddit run in Chrome (test/chrome-dock.cjs).
 const SITES = ACCOUNTS.filter((account) => !account.external && !account.docked);
 const MAIL = ACCOUNTS.filter((account) => account.mail).map((account) => account.id);
 const PARTITIONS = SITES.map(({ id, partition }) => ({ id, partition }));

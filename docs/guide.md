@@ -6,11 +6,11 @@
 
 ## Install
 
-- **Windows x64** — Download the `Relay-Setup-2.12.1.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
+- **Windows x64** — Download the `Relay-Setup-2.13.0.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
 - **Apple silicon** — [Build the disk image](build.md) on a Mac. Open the resulting DMG and drag Relay into Applications. The default build is unnotarized.
 - **From source** — Run `npm ci` and `npm start` in the repository. This uses a separate development profile. You’ll sign in again even if you use the installed app.
 
-The Windows 2.12.1 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.12.1.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
+The Windows 2.13.0 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.13.0.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
 
 ## Updates
 
@@ -42,9 +42,9 @@ Open a tab to connect its service. Use the gear to bring back any apps that are 
 | Amazon Shopping | Sign in to Amazon.com. Use the footer arrows to move between pages. Other Amazon services open in your browser. |
 | Browser | No sign-in. Type an address or a search in the footer’s address field (Ctrl+L, ⌘L on a Mac) and press Enter. Any website opens in the tab, links included. The footer arrows go back and forward. The tab reopens on the last page you had open. The clock button (Ctrl+H, ⌘Y on a Mac) shows your history beside the page: search it, open a page again, remove one or clear them all. Sites here can’t use the camera, microphone, screen sharing or notifications, and Google won’t sign in inside Relay. |
 | Twitch and Kick | Watch without signing in or enter the service’s own username and password. The footer arrows go back and forward between streams. |
-| Reddit | Browse without signing in, or use your Reddit username or email and password. Google and Apple sign-in don’t work here. Links to other sites open in your browser. |
+| Reddit | Browse without signing in. On Windows, install Chrome: Relay docks it inside its window, so you’re signed in if you are there, and **Continue with Google** works. On Mac, Reddit is a tab with its own login: use your Reddit username or email and password, as Google and Apple sign-in don’t work there. |
 
-Gmail and YouTube normally use your existing Chrome sign-in in the installed Windows app. Once you enable PINs, each Relay profile gets its own Chrome folder. You may need to sign in again. Relay can’t reset these two Chrome logins. Gmail’s own notification settings apply.
+Gmail, YouTube and Reddit normally use your existing Chrome sign-in in the installed Windows app. Once you enable PINs, each Relay profile gets its own Chrome folder. You may need to sign in again. Relay can’t reset these Chrome logins. Gmail’s own notification settings apply.
 
 ## Sessions and PINs
 
@@ -56,7 +56,7 @@ With one profile, **Type your PIN** appears immediately. Start typing without cl
 
 In **Settings → Sessions → Auto-lock when computer is idle**, each profile can choose a delay from 30 seconds to 30 minutes, or **Never**. A checkmark shows the saved delay. Use the arrow keys and **Enter** to choose a new delay, or press **Esc** to close the list without changing it. The timer measures inactivity across the computer. Minimize and tray locking are on by default. Use **Edit PIN** to change your own PIN. With one profile, choose **Turn off PIN**, type your current PIN and confirm with **Turn off PIN**. The fourth digit alone never turns off protection. Canceling clears the digits and leaves your PIN in place.
 
-Each Windows profile in Relay uses a separate Chrome folder for Gmail and YouTube while PINs are on. You may need to sign in again. Each PIN profile starts with AI access off. Locking Relay disconnects assistants. Windows accounts, external browsers and downloaded files are outside the Relay lock. Use separate computer accounts if you need protection from someone who can read or modify local files.
+Each Windows profile in Relay uses a separate Chrome folder for Gmail, YouTube and Reddit while PINs are on. You may need to sign in again. Each PIN profile starts with AI access off. Locking Relay disconnects assistants. Windows accounts, external browsers and downloaded files are outside the Relay lock. Use separate computer accounts if you need protection from someone who can read or modify local files.
 
 ### If you forget your PIN
 
@@ -84,7 +84,7 @@ The toolbar shows your current mode. Open **Normal** beside Settings to choose a
 
 - **Normal** follows the active workspace’s saved alert settings.
 - **Do Not Disturb** pauses desktop alerts from Relay. Tabs, playback and unread badges stay available. It does not control alerts from Chrome or other apps.
-- **Focus** hides and mutes Entertainment (YouTube closes) and pauses Communication and Entertainment alerts. Work and Mail follow your usual settings. If your current tab disappears, Relay shows a Work app first, then another visible app. If only Entertainment is enabled, choose apps or exit Focus from the empty view.
+- **Focus** hides and mutes Entertainment (YouTube closes, and on Windows Reddit too) and pauses Communication and Entertainment alerts. Work and Mail follow your usual settings. If your current tab disappears, Relay shows a Work app first, then another visible app. If only Entertainment is enabled, choose apps or exit Focus from the empty view.
 
 The mode stays in effect across workspaces. Choose **Normal** to return to your saved settings. Leaving Focus restores the hidden tab unless you chose another one. Relay keeps edits to your app list and order. Paused alerts do not replay. Locking or quitting resets the mode to Normal.
 
@@ -116,7 +116,7 @@ For an illustrated frame, choose **Aurora**, **City Lights** or **Orbit** for da
 | Zoom in, out or reset | Ctrl+Plus, Ctrl+Minus, Ctrl+0 | ⌘+, ⌘−, ⌘0 |
 | Close Settings | Esc | Esc |
 
-When the open tab isn’t at its normal size, the status bar shows its zoom level, such as **120%**, with − and + buttons and **Reset to 100%**. Each tab keeps its own zoom. YouTube and Gmail zoom inside Chrome instead.
+When the open tab isn’t at its normal size, the status bar shows its zoom level, such as **120%**, with − and + buttons and **Reset to 100%**. Each tab keeps its own zoom. YouTube, Gmail and, on Windows, Reddit zoom inside Chrome instead.
 
 ## Memory saver
 
@@ -124,7 +124,7 @@ Turn on **Settings → Apps → Memory saver** to start Relay with just the sele
 
 Turning it on leaves open pages alone. To free memory now, choose **Sleep other apps…** and review the list. Save drafts and finish calls first. **Put to sleep** closes those pages across workspaces and stops their playback. Relay keeps your sign-ins and leaves the selected app and Chrome windows open. Hover over a tab to see if it’s sleeping. Select it to load it again.
 
-Turn Memory saver off to load the current workspace’s chat and mail apps automatically. Gmail and YouTube still use Chrome. Shopping, Browser and video tabs still load when selected.
+Turn Memory saver off to load the current workspace’s chat and mail apps automatically. Gmail, YouTube and, on Windows, Reddit still use Chrome. Shopping, Browser and video tabs still load when selected.
 
 ## Alerts and background activity
 
@@ -183,6 +183,6 @@ New profiles start with access **Off**. An upgrade from the previous unprotected
 | `browser_type`, `browser_fill_form`, `browser_select`, `browser_press` | Type into a field, fill several fields with one approval, choose a dropdown option, or press a key. |
 | `browser_scroll`, `browser_wait_for`, `browser_navigate` | Scroll, wait for text to show or go, and open an address or go back, forward or reload. |
 
-Amazon Shopping supports reading and opening amazon.com links (a search or a product page) only: the bridge never clicks a button there, so it cannot add to cart or buy. In the Browser tab the `browser_` tools work like a browser an assistant drives. With Full access they open the tab themselves when it’s closed, behind the tab you’re on; with Read only you open it first. In it, clicks, hovers and drags are real mouse input, so sites that ignore scripted clicks still respond. Typing and filling forms show the Relay prompt with the exact text first; clicks, dropdowns and keys don’t ask. Password fields show only that they are passwords, and the bridge never types into them. The tools don’t run the page’s scripts, upload files, answer a site’s own pop-up prompts or open more tabs. Relay cannot read Chrome’s Gmail or YouTube pages. Yahoo Mail and Outlook support reading only. Sending stops if the target chat doesn’t match, the composer already contains a draft or the typed text differs from the request.
+Amazon Shopping supports reading and opening amazon.com links (a search or a product page) only: the bridge never clicks a button there, so it cannot add to cart or buy. In the Browser tab the `browser_` tools work like a browser an assistant drives. With Full access they open the tab themselves when it’s closed, behind the tab you’re on; with Read only you open it first. In it, clicks, hovers and drags are real mouse input, so sites that ignore scripted clicks still respond. Typing and filling forms show the Relay prompt with the exact text first; clicks, dropdowns and keys don’t ask. Password fields show only that they are passwords, and the bridge never types into them. The tools don’t run the page’s scripts, upload files, answer a site’s own pop-up prompts or open more tabs. Relay cannot read the pages it shows in Chrome: Gmail, YouTube and, on Windows, Reddit. Yahoo Mail and Outlook support reading only. Sending stops if the target chat doesn’t match, the composer already contains a draft or the typed text differs from the request.
 
 See [local access and permissions](privacy.md#local-integration) before connecting an assistant.

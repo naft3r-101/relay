@@ -178,7 +178,7 @@ async function unlock(name, pin) {
   for (const [method, tab] of [['read_tab', 'business'], ['open_chat', 'personal'], ['send_message', 'personal']]) {
     assert.match((await call(args, method, { tab, name: 'Sample', text: 'Test' })).error, /allowed apps/);
   }
-  assert.match((await call(args, 'read_tab', { tab: 'gmail' })).error, /Unsupported/);
+  for (const tab of ['gmail', ...(process.platform === 'win32' ? ['reddit'] : [])]) assert.match((await call(args, 'read_tab', { tab })).error, /Unsupported/);
   assert.equal(await page.evaluate(() => {
     window.promptObserver.disconnect();
     return !!window.promptOpened;

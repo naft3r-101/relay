@@ -24,8 +24,10 @@ const ACCOUNTS = Object.freeze([
   // messages, and assistants can't send there.
   Object.freeze({ id: 'twitch', label: 'Twitch', title: 'Twitch', kind: 'stream', brand: '#9146ff', browse: true, media: true, lazy: true, url: 'https://www.twitch.tv/', partition: 'persist:twitch', hosts: Object.freeze(['.twitch.tv']) }),
   Object.freeze({ id: 'kick', label: 'Kick', title: 'Kick', kind: 'stream', brand: '#53fc19', browse: true, media: true, lazy: true, url: 'https://kick.com/', partition: 'persist:kick', hosts: Object.freeze(['.kick.com']) }),
-  // redd.it holds Reddit's own pictures and videos. Its links to other sites go to the browser.
-  Object.freeze({ id: 'reddit', label: 'Reddit', title: 'Reddit', kind: 'reddit', brand: '#ff4500', browse: true, media: true, lazy: true, url: 'https://www.reddit.com/', partition: 'persist:reddit', hosts: Object.freeze(['.reddit.com', '.redd.it']) }),
+  // People sign in to Reddit with Google, so on Windows it runs in Chrome like YouTube. On a Mac that
+  // would take it out of this window, so there it stays a tab, for Reddit's own login. redd.it holds
+  // Reddit's own pictures and videos. The tab's links to other sites go to the browser.
+  Object.freeze({ id: 'reddit', label: 'Reddit', title: 'Reddit', kind: 'reddit', brand: '#ff4500', docked: process.platform === 'win32', browse: process.platform !== 'win32', media: true, lazy: process.platform !== 'win32', url: 'https://www.reddit.com/', partition: 'persist:reddit', hosts: Object.freeze(['.reddit.com', '.redd.it']) }),
   // Google's refusal covers Gmail too, so it opens in Chrome like YouTube.
   Object.freeze({ id: 'gmail', label: 'Gmail', title: 'Gmail', kind: 'gmail', brand: '#ea4335', docked: process.platform === 'win32', external: process.platform !== 'win32', url: 'https://mail.google.com/mail/', partition: 'persist:gmail', hosts: Object.freeze(['mail.google.com']) }),
   // mail: assistants can read these but not send.

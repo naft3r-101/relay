@@ -14,7 +14,7 @@ A profile has its own sign-ins, workspaces and preferences. Workspaces within th
 - Each profile can create a one-time recovery code under **Settings → Sessions** after entering its current PIN. Relay generates 128 random bits locally, displays the code once and saves only a profile-specific SHA-256 hash and retry information in `people.json`. Recovery attempts have their own delay. Relay sends no code to a recovery service.
 - Anyone with your recovery code can choose a new PIN. Store it separately in a password manager. Using or replacing the code or changing the PIN cancels that code. If you forget your PIN without a saved code, there’s no reset. [Recovery steps](guide.md#if-you-forget-your-pin)
 
-On Windows, the installed app normally uses your Chrome profile for Gmail and YouTube. Enabling PINs gives each Relay profile a separate Chrome folder. On Mac, Gmail and YouTube open in external Chrome windows outside the Relay lock.
+On Windows, the installed app normally uses your Chrome profile for Gmail, YouTube and Reddit. Enabling PINs gives each Relay profile a separate Chrome folder. On Mac, Gmail and YouTube open in external Chrome windows outside the Relay lock.
 
 ## Storage locations
 
@@ -41,7 +41,7 @@ Windows can redirect AppData for packaged tools. See [AppData virtualization](ht
 
 Relay uses Electron [WebContentsView](https://www.electronjs.org/docs/latest/api/web-contents-view) and [persistent partitions](https://www.electronjs.org/docs/latest/api/session#sessionfrompartitionpartition-options). The embedded pages run with sandboxing and context isolation enabled and Node.js integration disabled. Their preload handles notifications, badges and background passkey requests. It exposes no controls for switching profiles.
 
-[Navigation rules](../src/policy.cjs) specify which hosts each tab can load. Relay sends external links to your browser after user interaction. Amazon Shopping stays on the US storefront. The Browser tab opens any http or https site, keeps its own cookies, and gives no site the camera, microphone, screen sharing or notifications. Its history (up to 2,000 page addresses and titles) and last page stay in `browser-history.json` in your profile’s folder on this computer, unencrypted like the rest of the profile. Each person has their own, assistants can’t read the list, and clearing it also forgets the last page. Gmail and YouTube run in Chrome.
+[Navigation rules](../src/policy.cjs) specify which hosts each tab can load. Relay sends external links to your browser after user interaction. Amazon Shopping stays on the US storefront. The Browser tab opens any http or https site, keeps its own cookies, and gives no site the camera, microphone, screen sharing or notifications. Its history (up to 2,000 page addresses and titles) and last page stay in `browser-history.json` in your profile’s folder on this computer, unencrypted like the rest of the profile. Each person has their own, assistants can’t read the list, and clearing it also forgets the last page. Gmail, YouTube and, on Windows, Reddit run in Chrome.
 
 The first microphone or camera request displays a native permission prompt. Relay stores an approval for that tab in `settings.json`. A denial lasts until the tab reloads. Resetting the login also resets the tab’s media permission.
 
@@ -53,7 +53,7 @@ The [packaged app configuration](../package.json) enables cookie encryption and 
 
 The installed Windows app checks [Relay’s public GitHub Releases](https://github.com/naft3r-101/relay/releases) at startup and every six hours, including when running in the tray. When you return to Relay, it also checks if at least 15 minutes have passed since the last check and no update is pending. You can also check manually. GitHub receives normal network information such as the IP address. The updater stores a random identifier in `.updaterId` locally. Relay sends the same fixed staging header for everyone. Update requests do not include your chats, cookies from connected apps, PINs or AI connection tokens.
 
-Relay downloads an installer only after approval. It stores the file in the local updater cache, checks its SHA-512 against the published metadata and asks again before restarting. Versions 2.9.0 through 2.12.1 are unsigned. The integrity check relies on the security of the public GitHub repository and the release files.
+Relay downloads an installer only after approval. It stores the file in the local updater cache, checks its SHA-512 against the published metadata and asks again before restarting. Versions 2.9.0 through 2.13.0 are unsigned. The integrity check relies on the security of the public GitHub repository and the release files.
 
 ## Local integration
 

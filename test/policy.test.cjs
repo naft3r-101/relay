@@ -83,8 +83,10 @@ test('Discord allows only discord.com', () => {
   for (const url of ['https://discord.gg/invite', 'https://support.discord.com/hc', 'https://cdn.discordapp.com/x.png', 'https://discord.com.evil.test/', 'http://discord.com/app', 'https://discord.com:8443/app', 'https://web.telegram.org/a/']) assert.equal(isAccountURL(byId.discord, url), false, url);
 });
 
-test('YouTube and Gmail run in Chrome, inside the window on Windows; Twitch and Kick are tabs for watching', () => {
-  const [inside, outside] = process.platform === 'win32' ? [['youtube', 'gmail'], []] : [[], ['youtube', 'gmail']];
+test('YouTube, Reddit and Gmail run in Chrome inside the window on Windows; on a Mac Reddit is a tab', () => {
+  const [inside, outside] = process.platform === 'win32' ? [['youtube', 'reddit', 'gmail'], []] : [[], ['youtube', 'gmail']];
+  // The footer arrows and loading on demand belong to pages Relay draws itself.
+  assert.deepEqual([byId.reddit.browse, byId.reddit.lazy], Array(2).fill(process.platform !== 'win32'));
   assert.deepEqual(ACCOUNTS.filter((account) => account.docked).map((account) => account.id), inside);
   assert.deepEqual(ACCOUNTS.filter((account) => account.external).map((account) => account.id), outside);
   assert.deepEqual(ACCOUNTS.filter((account) => account.media).map((account) => account.id), ['twitch', 'kick', 'reddit']);
