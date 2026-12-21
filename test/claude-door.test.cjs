@@ -120,7 +120,10 @@ test('the MCP server lists its tools and reads through the door', async (t) => {
   for (let tries = 0; replies.length < 4 && tries < 100; tries += 1) await new Promise((resolve) => { setTimeout(resolve, 50); });
   const byId = Object.fromEntries(replies.map((reply) => [reply.id, reply]));
   assert.equal(byId[1].result.serverInfo.name, 'relay');
-  assert.deepEqual(byId[2].result.tools.map((tool) => tool.name), ['list_tabs', 'read_tab', 'open_chat', 'send_message']);
+  assert.deepEqual(byId[2].result.tools.map((tool) => tool.name), ['list_tabs', 'read_tab', 'open_chat', 'browser_snapshot', 'browser_screenshot', 'browser_click', 'browser_type', 'browser_select', 'browser_press', 'browser_scroll', 'browser_fill_form', 'browser_hover', 'browser_drag', 'browser_wait_for', 'browser_navigate', 'send_message']);
+  // Looking is read-only; acting isn't.
+  assert.deepEqual(byId[2].result.tools.filter((tool) => tool.annotations.readOnlyHint).map((tool) => tool.name), ['list_tabs', 'read_tab', 'browser_snapshot', 'browser_screenshot', 'browser_scroll', 'browser_wait_for']);
+  assert.match(byId[1].result.instructions, /browser_snapshot/);
   assert.deepEqual(JSON.parse(byId[3].result.content[0].text), { id: 'personal', chats: ['Freddy | hi'] });
   assert.equal(JSON.parse(byId[4].result.content[0].text).opened, true);
 });

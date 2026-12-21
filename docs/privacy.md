@@ -53,7 +53,7 @@ The [packaged app configuration](../package.json) enables cookie encryption and 
 
 The installed Windows app checks [Relay’s public GitHub Releases](https://github.com/naft3r-101/relay/releases) at startup and every six hours, including when running in the tray. When you return to Relay, it also checks if at least 15 minutes have passed since the last check and no update is pending. You can also check manually. GitHub receives normal network information such as the IP address. The updater stores a random identifier in `.updaterId` locally. Relay sends the same fixed staging header for everyone. Update requests do not include your chats, cookies from connected apps, PINs or AI connection tokens.
 
-Relay downloads an installer only after approval. It stores the file in the local updater cache, checks its SHA-512 against the published metadata and asks again before restarting. Versions 2.9.0 through 2.10.1 are unsigned. The integrity check relies on the security of the public GitHub repository and the release files.
+Relay downloads an installer only after approval. It stores the file in the local updater cache, checks its SHA-512 against the published metadata and asks again before restarting. Versions 2.9.0 through 2.11.0 are unsigned. The integrity check relies on the security of the public GitHub repository and the release files.
 
 ## Local integration
 
@@ -62,7 +62,7 @@ Relay downloads an installer only after approval. It stores the file in the loca
 - **Off** stops the service. Locking Relay also stops it and cancels pending send approvals.
 - **Read only** lets connected clients list allowed tabs, see unread counts and read loaded content, including background tabs and open conversations. It blocks opening conversations and sending messages.
 - **Full access** also lets clients open conversations or links inside an allowed site. This can mark messages read. A separate Relay prompt asks you to review the recipient, app and text before each send. Cancel if you did not request it.
-- **Browser**, once ticked under **Allowed apps**, gives an assistant with Full access the whole tab: it reads the page with its links and form fields, opens any website, clicks links and buttons without asking, and types into fields after the same Relay prompt. Its clicks can submit forms or buy things on sites you are signed in to. It never sees what a password field holds and never types into one. Read only limits it to reading.
+- **Browser**, once ticked under **Allowed apps**, gives an assistant with Full access the whole tab, like a browser it drives: it reads the page and takes screenshots, opens any website, and clicks, hovers, drags, scrolls, chooses options and presses keys with real mouse and keyboard input, without asking. Typing and form filling show the same Relay prompt first. Its clicks can submit forms or buy things on sites you are signed in to. It never sees what a password field holds and never types into one, and it cannot run scripts in the page or upload files. Read only limits it to reading, screenshots, scrolling and waiting.
 
 The [connector](../mcp/server.mjs) runs locally. Your assistant may send tool results to its provider and retain them in conversation history. Turning access off cannot retract data already shared. Treat messages and page text as untrusted content. Relay never needs your AI provider’s API key.
 

@@ -6,11 +6,11 @@
 
 ## Install
 
-- **Windows x64** — Download the `Relay-Setup-2.10.1.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
+- **Windows x64** — Download the `Relay-Setup-2.11.0.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
 - **Apple silicon** — [Build the disk image](build.md) on a Mac. Open the resulting DMG and drag Relay into Applications. The default build is unnotarized.
 - **From source** — Run `npm ci` and `npm start` in the repository. This uses a separate development profile. You’ll sign in again even if you use the installed app.
 
-The Windows 2.10.1 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.10.1.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
+The Windows 2.11.0 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.11.0.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
 
 ## Updates
 
@@ -176,7 +176,11 @@ New profiles start with access **Off**. An upgrade from the previous unprotected
 | `read_tab` | Reads visible page text or a WhatsApp chat list and open conversation. |
 | `open_chat` | Opens a chat by name or an allowed link. This can mark messages as read. |
 | `send_message` | Opens the requested chat, checks the composer and sends text. |
+| `browser_snapshot`, `browser_screenshot` | Read the Browser tab: its text (same-site frames included) with a numbered ref for everything that can be clicked or filled, or a picture of it. |
+| `browser_click`, `browser_hover`, `browser_drag` | Act in the Browser tab with real mouse input, by ref, by text or label, or at a point on the screenshot. |
+| `browser_type`, `browser_fill_form`, `browser_select`, `browser_press` | Type into a field, fill several fields with one approval, choose a dropdown option, or press a key. |
+| `browser_scroll`, `browser_wait_for`, `browser_navigate` | Scroll, wait for text to show or go, and open an address or go back, forward or reload. |
 
-Amazon Shopping supports reading and opening amazon.com links (a search or a product page) only: the bridge never clicks a button there, so it cannot add to cart or buy. Browser is the whole tab: `read_tab` also lists the page’s links, buttons and form fields, `open_chat` opens any web address or clicks a link or button by its text or label, and `send_message` types into a form field by its label (after the Relay prompt) and presses Enter unless `submit` is `false`. Password fields show only that they are passwords, and the bridge never types into them. Relay cannot read Chrome’s Gmail or YouTube pages. Yahoo Mail and Outlook support reading only. Sending stops if the target chat doesn’t match, the composer already contains a draft or the typed text differs from the request.
+Amazon Shopping supports reading and opening amazon.com links (a search or a product page) only: the bridge never clicks a button there, so it cannot add to cart or buy. In the Browser tab the `browser_` tools work like a browser an assistant drives: clicks, hovers and drags are real mouse input, so sites that ignore scripted clicks still respond. Typing and filling forms show the Relay prompt with the exact text first; clicks, dropdowns and keys don’t ask. Password fields show only that they are passwords, and the bridge never types into them. The tools don’t run the page’s scripts, upload files, answer a site’s own pop-up prompts or open more tabs. Relay cannot read Chrome’s Gmail or YouTube pages. Yahoo Mail and Outlook support reading only. Sending stops if the target chat doesn’t match, the composer already contains a draft or the typed text differs from the request.
 
 See [local access and permissions](privacy.md#local-integration) before connecting an assistant.

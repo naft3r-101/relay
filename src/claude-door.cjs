@@ -5,7 +5,8 @@
 // cookie. This door can list the tabs, read what a tab shows, open a chat by name (or a
 // link on the tab's own site) and send a text message in a chat, nothing else. In the Browser
 // tab, opening also takes any web address or clicks a link or button, and sending types into a
-// field, never a password field. It listens
+// field, never a password field; the browser route adds snapshots with refs, real clicks,
+// dropdowns, keys, scrolling, going to an address and screenshots there. It listens
 // on 127.0.0.1 only, needs the token
 // written to the user's own profile (rotated when permissions change), and
 // turns away web pages (an Origin header or a Host other than 127.0.0.1).
@@ -25,7 +26,38 @@ class DoorError extends Error {
   }
 }
 
-function createClaudeDoor({ file, listTabs, readTab, openChat, sendMessage }) {
+// What the Browser tab's tools may ask for, checked before Relay sees the request.
+const BROWSER_KEYS = ['Enter', 'Tab', 'Shift+Tab', 'Escape', 'Backspace', 'Delete', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End'];
+function browserRequest(body) {
+  const { action } = body;
+  const text = (value, max) => value === undefined || (typeof value === 'string' && value.trim() && value.length <= max);
+  const spot = (value) => value === undefined || (Number.isFinite(value) && value >= 0 && value <= 20000);
+  const ref = (value) => value === undefined || (typeof value === 'string' && /^e\d{1,6}$/.test(value));
+  // Where to point: a ref, the text or label of something, or a point on the screenshot.
+  const target = (value) => value && typeof value === 'object' && !Array.isArray(value) && ref(value.ref) && text(value.text, 500) && spot(value.x) && spot(value.y) &&
+    (value.ref || value.text || (value.x !== undefined && value.y !== undefined));
+  const fields = (list) => Array.isArray(list) && list.length >= 1 && list.length <= 30 &&
+    list.every((item) => item && typeof item === 'object' && ref(item.ref) && text(item.field, 500) && (item.ref || item.field) && typeof item.text === 'string' && item.text.length <= MAX_TEXT);
+  const ok = ['snapshot', 'screenshot', 'click', 'type', 'fill', 'select', 'press', 'scroll', 'navigate', 'hover', 'drag', 'wait'].includes(action) &&
+    ref(body.ref) && text(body.text, action === 'type' ? MAX_TEXT : 500) && text(body.field, 500) && text(body.option, 500) && text(body.url, MAX_NAME) &&
+    text(body.gone, 500) && (body.seconds === undefined || (Number.isFinite(body.seconds) && body.seconds > 0 && body.seconds <= 30)) &&
+    spot(body.x) && spot(body.y) && (body.start === undefined || (Number.isInteger(body.start) && body.start >= 0)) &&
+    (body.submit === undefined || typeof body.submit === 'boolean') &&
+    (body.key === undefined || BROWSER_KEYS.includes(body.key)) && (body.direction === undefined || ['up', 'down'].includes(body.direction)) &&
+    (action !== 'drag' || (target(body.from) && target(body.to))) && (action !== 'fill' || fields(body.fields));
+  if (!ok) throw new DoorError(400, 'That browser request isn’t valid.');
+  if (action === 'type' && !body.text) throw new DoorError(400, 'Give the text to type.');
+  if ((action === 'click' || action === 'hover') && !body.ref && !body.text && (body.x === undefined || body.y === undefined)) throw new DoorError(400, 'Give a ref, a text or label, or x and y.');
+  if (action === 'wait' && !body.text && !body.gone && !body.seconds) throw new DoorError(400, 'Give text to wait for, text to wait to go, or seconds.');
+  if (action === 'fill') for (const item of body.fields) item.text = item.text.replace(/\r\n?/g, '\n');
+  if (action === 'select' && !body.option) throw new DoorError(400, 'Give the option to choose.');
+  if (action === 'press' && !body.key) throw new DoorError(400, 'Give the key to press.');
+  if (action === 'navigate' && !body.url) throw new DoorError(400, 'Give a web address, or back, forward or reload.');
+  if (action === 'type') body.text = body.text.replace(/\r\n?/g, '\n');
+  return body;
+}
+
+function createClaudeDoor({ file, listTabs, readTab, openChat, sendMessage, browserAction }) {
   let server = null;
   let token = '';
   let port = 0;
@@ -73,6 +105,7 @@ function createClaudeDoor({ file, listTabs, readTab, openChat, sendMessage }) {
       // Browser only: Enter after typing, unless the request says false.
       return sendMessage(id, name.trim(), text.replace(/\r\n?/g, '\n').trim(), signal, submit !== false);
     }
+    if (id && action === 'browser' && req.method === 'POST' && browserAction) return browserAction(id, browserRequest(await readBody(req)), signal);
     throw new DoorError(404, 'Not found');
   }
 
@@ -289,7 +322,9 @@ function browserReadInPage() {
   const isPassword = (element) => element.type === 'password' || /password/i.test(element.getAttribute('autocomplete') || '') || /passw|pwd|passcode/i.test(`${element.name || ''} ${element.id || ''}`);
   const labelOf = (element) => {
     const byIds = (ids) => String(ids || '').split(/\s+/).map((id) => document.getElementById(id)?.innerText || '').join(' ');
-    return [element.getAttribute('aria-label'), byIds(element.getAttribute('aria-labelledby')), element.labels?.[0]?.innerText, element.placeholder, element.title, element.name]
+    const label = element.labels?.[0]?.cloneNode(true);
+    for (const control of label ? label.querySelectorAll('input, select, textarea, button') : []) control.remove();
+    return [element.getAttribute('aria-label'), byIds(element.getAttribute('aria-labelledby')), label?.textContent, element.placeholder, element.title, element.name]
       .map((text) => line(text, 120)).find(Boolean) || '';
   };
   const text = tidy(document.body?.innerText);
@@ -352,7 +387,9 @@ function fieldInPage(action, name) {
   const line = (text) => String(text || '').replace(/\s+/g, ' ').trim();
   const labelOf = (element) => {
     const byIds = (ids) => String(ids || '').split(/\s+/).map((id) => document.getElementById(id)?.innerText || '').join(' ');
-    return [element.getAttribute('aria-label'), byIds(element.getAttribute('aria-labelledby')), element.labels?.[0]?.innerText, element.placeholder, element.title, element.name]
+    const label = element.labels?.[0]?.cloneNode(true);
+    for (const control of label ? label.querySelectorAll('input, select, textarea, button') : []) control.remove();
+    return [element.getAttribute('aria-label'), byIds(element.getAttribute('aria-labelledby')), label?.textContent, element.placeholder, element.title, element.name]
       .map(line).find(Boolean) || '';
   };
   const wanted = line(name).toLowerCase();
@@ -366,4 +403,204 @@ function fieldInPage(action, name) {
   return { ok: document.activeElement === match.element || match.element.contains(document.activeElement), field: match.label };
 }
 
-module.exports = { createClaudeDoor, readInPage, openInPage, drawnInPage, focusSearchInPage, composerInPage, browserReadInPage, clickInPage, fieldInPage };
+// The Browser tab's tools, run in Relay's isolated world, where the site's scripts can't see or
+// fake them. 'snapshot' gives the page text and a numbered list of what can be clicked or filled;
+// the refs (e1, e2…) stay with their elements until the page changes, kept in this world's own
+// global. 'locate' scrolls a target into view and gives the point to click, 'press' clicks it
+// from script when something covers it, 'field' finds (and with focus, enters) a field, 'text'
+// reads the focused field, 'select' picks a dropdown option, 'read' gives the page text alone. Same-site frames are included.
+// A password field (by type, autocomplete, or a name or id that says password) is never read,
+// entered or typed into.
+function browserInPage(command, args = {}) {
+  const store = globalThis.__relayBrowser || (globalThis.__relayBrowser = { ids: new WeakMap(), refs: new Map(), next: 1, doc: null });
+  if (store.doc !== document) Object.assign(store, { ids: new WeakMap(), refs: new Map(), next: 1, doc: document });
+  const line = (text, max = 160) => { const one = String(text || '').replace(/\s+/g, ' ').trim(); return one.length > max ? `${one.slice(0, max)}…` : one; };
+  const isPassword = (element) => element.type === 'password' || /password/i.test(element.getAttribute?.('autocomplete') || '') || /passw|pwd|passcode/i.test(`${element.name || ''} ${element.id || ''}`);
+  const shown = (element) => {
+    if (!element.getClientRects().length) return false;
+    const style = element.ownerDocument.defaultView.getComputedStyle(element);
+    return style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity) !== 0;
+  };
+  const docs = [];
+  const frames = [];
+  const walk = (doc) => {
+    docs.push(doc);
+    for (const frame of doc.querySelectorAll('iframe, frame')) {
+      let inner = null;
+      try { inner = frame.contentDocument; } catch { inner = null; }
+      if (inner?.body) walk(inner);
+      else if (frame.src && /^https?:/i.test(frame.src)) frames.push(frame.src);
+    }
+  };
+  walk(document);
+  const textOf = (element) => line(element.innerText || element.textContent, 120);
+  // A label's own words, without the options or values of the controls inside it.
+  const labelText = (label) => {
+    const copy = label.cloneNode(true);
+    for (const control of copy.querySelectorAll('input, select, textarea, button')) control.remove();
+    return line(copy.textContent, 120);
+  };
+  const nameOf = (element) => {
+    const doc = element.ownerDocument;
+    const byIds = (ids) => String(ids || '').split(/\s+/).map((id) => doc.getElementById(id)?.innerText || '').join(' ');
+    const own = element.matches('input, textarea, select') ? '' : textOf(element);
+    return [element.getAttribute('aria-label'), byIds(element.getAttribute('aria-labelledby')), element.labels?.[0] && labelText(element.labels[0]),
+      own, element.matches('input[type="submit"], input[type="button"]') ? element.value : '', element.placeholder, element.title,
+      element.querySelector?.('img[alt]')?.alt, element.alt, element.name].map((text) => line(text, 120)).find(Boolean) || '';
+  };
+  const TEXT_INPUT = (element) => element.tagName === 'INPUT' && !['hidden', 'submit', 'button', 'reset', 'image', 'checkbox', 'radio', 'file', 'range', 'color'].includes(element.type);
+  const editable = (element) => (TEXT_INPUT(element) || element.matches('textarea, [contenteditable="true"], [contenteditable=""]') || /^(textbox|searchbox)$/.test(element.getAttribute('role') || '')) && !element.disabled && !element.readOnly;
+  const roleOf = (element) => {
+    const role = element.getAttribute('role');
+    if (role) return role;
+    const tag = element.tagName;
+    if (tag === 'A') return 'link';
+    if (tag === 'BUTTON' || tag === 'SUMMARY') return 'button';
+    if (tag === 'SELECT') return 'combobox';
+    if (tag === 'TEXTAREA' || element.isContentEditable) return 'textbox';
+    if (tag === 'INPUT') return { checkbox: 'checkbox', radio: 'radio', submit: 'button', button: 'button', reset: 'button', image: 'button', range: 'slider', number: 'spinbutton', search: 'searchbox', file: 'file' }[element.type] || 'textbox';
+    return 'clickable';
+  };
+  const CONTROLS = 'a[href], button, input:not([type="hidden"]), textarea, select, summary, [contenteditable="true"], [contenteditable=""], [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], [role="combobox"], [role="textbox"], [role="searchbox"], [role="slider"], [role="spinbutton"], [role="treeitem"], [tabindex]:not([tabindex="-1"])';
+  // What a person could click or fill: real controls, plus the outermost pointer-cursor elements
+  // that sites draw as buttons without saying so.
+  const controls = () => {
+    const found = [];
+    const seen = new Set();
+    for (const doc of docs) {
+      const mine = [];
+      for (const element of doc.querySelectorAll(CONTROLS)) {
+        if (!seen.has(element) && shown(element)) { seen.add(element); mine.push(element); }
+      }
+      for (const element of doc.body ? doc.body.querySelectorAll('*') : []) {
+        if (seen.has(element) || element.closest(CONTROLS)) continue;
+        const style = doc.defaultView.getComputedStyle(element);
+        if (style.cursor !== 'pointer' || doc.defaultView.getComputedStyle(element.parentElement || element).cursor === 'pointer') continue;
+        if (!shown(element) || !nameOf(element) || textOf(element).length > 100) continue;
+        seen.add(element);
+        mine.push(element);
+      }
+      mine.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+      found.push(...mine);
+    }
+    return found;
+  };
+  const refOf = (element) => {
+    let ref = store.ids.get(element);
+    if (!ref) { ref = `e${store.next++}`; store.ids.set(element, ref); }
+    store.refs.set(ref, element);
+    return ref;
+  };
+  const describe = (element) => {
+    const item = { ref: refOf(element), role: roleOf(element), name: nameOf(element) };
+    if (isPassword(element)) return { ...item, password: true };
+    if (element.disabled) item.disabled = true;
+    if (element.matches('a[href]') && /^https?:/i.test(element.href)) item.href = element.href;
+    if (element.type === 'checkbox' || element.type === 'radio') item.checked = element.checked;
+    else if (element.getAttribute('aria-checked')) item.checked = element.getAttribute('aria-checked') === 'true';
+    if (element.getAttribute('aria-selected') === 'true') item.selected = true;
+    if (element.getAttribute('aria-expanded')) item.expanded = element.getAttribute('aria-expanded') === 'true';
+    if (element.tagName === 'SELECT') {
+      item.value = element.selectedOptions[0]?.text || '';
+      item.options = [...element.options].slice(0, 50).map((option) => line(option.text, 80));
+    } else if (editable(element) || TEXT_INPUT(element)) item.value = line(element.value ?? element.innerText, 300);
+    return item;
+  };
+  // A ref, the text or label of something to click, or a field's label or placeholder.
+  const find = ({ ref, text, field }) => {
+    if (ref) {
+      const element = store.refs.get(ref);
+      if (!element) return { error: `There is no ${ref} on this page. Take a new snapshot.` };
+      if (!element.isConnected || !shown(element)) return { error: `${ref} is no longer on the page. Take a new snapshot.` };
+      return { element };
+    }
+    const wanted = line(text || field, 500).toLowerCase();
+    if (!wanted) return { error: 'Give a ref from browser_snapshot, or the text or label to look for.' };
+    const pool = controls().filter((element) => (field ? editable(element) || element.tagName === 'SELECT' || isPassword(element) : true));
+    const names = (element) => [nameOf(element), ...String(element.innerText || '').split('\n')].map((name) => line(name, 500).toLowerCase()).filter(Boolean);
+    const exact = pool.filter((element) => names(element).includes(wanted));
+    const loose = exact.length ? exact : pool.filter((element) => names(element).some((name) => name.includes(wanted)));
+    const element = loose.sort((a, b) => String(a.innerText || '').length - String(b.innerText || '').length)[0];
+    if (!element) return { error: field ? 'No field by that name on the page shown now.' : 'Nothing on the page shown now has that text or label.', visible: [...new Set(pool.map(nameOf).filter(Boolean))].slice(0, 60) };
+    return { element };
+  };
+  const pageText = () => docs.map((doc, index) => (index ? `\n[frame ${doc.location.href}]\n` : '') + String(doc.body?.innerText || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()).join('\n');
+  if (command === 'read') return { text: pageText() };
+  if (command === 'snapshot') {
+    const LIMIT = 100000;
+    const pages = docs.map((doc, index) => (index ? `\n[frame ${doc.location.href}]\n` : '') + String(doc.body?.innerText || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim());
+    const text = pages.join('\n');
+    const start = Math.max(0, Math.min(Number(args.start) || 0, text.length));
+    const short = args.brief ? 4000 : LIMIT;
+    const elements = controls().slice(0, 500).map(describe);
+    const scroller = document.scrollingElement || document.documentElement;
+    return {
+      pageTitle: document.title,
+      text: text.slice(start, start + short), textStart: start, textLength: text.length,
+      ...(start + short < text.length ? { more: args.brief ? 'Cut short: call browser_snapshot for all of it.' : `More text: call browser_snapshot with start ${start + short}.` } : {}),
+      elements,
+      ...(frames.length ? { otherFrames: frames.slice(0, 20) } : {}),
+      scroll: { top: Math.round(scroller.scrollTop), height: scroller.scrollHeight, view: innerHeight }
+    };
+  }
+  if (command === 'locate' || command === 'press') {
+    const { element, error, visible } = find(args);
+    if (error) return { ok: false, reason: error, ...(visible ? { visible } : {}) };
+    const name = nameOf(element) || args.text || args.ref;
+    if (command === 'press') { element.click(); return { ok: true, name }; }
+    const link = element.closest('a[href]');
+    if (link && /^https?:/i.test(link.href) && ['_blank', '_new'].includes(link.target)) return { ok: true, name, href: link.href };
+    if (!args.noScroll) element.scrollIntoView({ block: 'center', inline: 'center' });
+    const box = element.getBoundingClientRect();
+    const view = element.ownerDocument.defaultView;
+    const localX = Math.min(Math.max(box.left + box.width / 2, 1), view.innerWidth - 1);
+    const localY = Math.min(Math.max(box.top + box.height / 2, 1), view.innerHeight - 1);
+    const hit = element.ownerDocument.elementFromPoint(localX, localY);
+    let x = localX;
+    let y = localY;
+    for (let current = view; current.frameElement; current = current.parent) {
+      const frame = current.frameElement.getBoundingClientRect();
+      x += frame.left + current.frameElement.clientLeft;
+      y += frame.top + current.frameElement.clientTop;
+    }
+    return { ok: true, name, x, y, hit: !!hit && (hit === element || element.contains(hit) || (hit.contains(element) && hit.tagName === 'LABEL')) };
+  }
+  if (command === 'field') {
+    const { element, error, visible } = find({ ...args, field: args.field || undefined });
+    if (error) return { ok: false, reason: error, ...(visible ? { visible } : {}) };
+    if (isPassword(element)) return { ok: false, reason: 'Relay never types into a password field. Ask the user to type it.' };
+    if (!editable(element)) return { ok: false, reason: element.tagName === 'SELECT' ? 'That is a dropdown: use browser_select.' : 'That isn’t a field you can type in.' };
+    const name = nameOf(element) || args.field || args.ref;
+    if (!args.focus) return { ok: true, name };
+    element.scrollIntoView({ block: 'center' });
+    element.focus();
+    const active = element.ownerDocument.activeElement;
+    return { ok: active === element || element.contains(active), name };
+  }
+  if (command === 'text') {
+    let element = document.activeElement;
+    while (element?.tagName === 'IFRAME' || element?.tagName === 'FRAME') {
+      try { element = element.contentDocument?.activeElement; } catch { element = null; }
+    }
+    if (!element || !editable(element) || isPassword(element)) return { ok: false };
+    return { ok: true, text: String(element.value ?? element.innerText ?? '').trim() };
+  }
+  if (command === 'select') {
+    const { element, error, visible } = find({ ...args, field: args.field || undefined });
+    if (error) return { ok: false, reason: error, ...(visible ? { visible } : {}) };
+    if (element.tagName !== 'SELECT') return { ok: false, reason: 'That isn’t a dropdown list. Click it, then click the option you want.' };
+    if (element.disabled) return { ok: false, reason: 'That dropdown is turned off.' };
+    const wanted = line(args.option, 300).toLowerCase();
+    const options = [...element.options];
+    const option = options.find((item) => line(item.text).toLowerCase() === wanted || item.value.toLowerCase() === wanted) ||
+      options.find((item) => line(item.text).toLowerCase().includes(wanted));
+    if (!option) return { ok: false, reason: 'No option by that name.', options: options.slice(0, 50).map((item) => line(item.text, 80)) };
+    element.focus();
+    element.value = option.value;
+    for (const type of ['input', 'change']) element.dispatchEvent(new Event(type, { bubbles: true }));
+    return { ok: true, name: nameOf(element), option: line(option.text, 80) };
+  }
+  return { ok: false, reason: 'Unknown browser command.' };
+}
+
+module.exports = { BROWSER_KEYS, createClaudeDoor, readInPage, openInPage, drawnInPage, focusSearchInPage, composerInPage, browserReadInPage, clickInPage, fieldInPage, browserInPage };

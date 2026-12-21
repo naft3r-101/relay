@@ -17,7 +17,7 @@ const assistant = require('./ai-connect.cjs');
 const { createUpdates, installedUpdater } = require('./updates.cjs');
 const { createPrompts } = require('./prompts.cjs');
 const { createPeople } = require('./people.cjs');
-const { createClaudeDoor, readInPage, openInPage, drawnInPage, focusSearchInPage, composerInPage, browserReadInPage, clickInPage, fieldInPage } = require('./claude-door.cjs');
+const { createClaudeDoor, readInPage, openInPage, drawnInPage, focusSearchInPage, composerInPage, browserReadInPage, clickInPage, fieldInPage, browserInPage } = require('./claude-door.cjs');
 const { openInChrome } = require('./chrome-window.cjs');
 const { createDocks } = require('./chrome-dock.cjs');
 
@@ -1422,7 +1422,8 @@ function startAI() {
   const lifetime = new AbortController();
   const current = () => !lifetime.signal.aborted && !people.locked && aiProfile() === profile;
   const bridge = { lifetime, status: 'starting', busy: new Set() };
-  async function perform(id, action, name, text, request, submit = true) {
+  // Every request: the profile, access level and app still allow it, and one at a time per tab.
+  async function guarded(id, action, request, run) {
     const account = accounts.get(id);
     const signal = request ? AbortSignal.any([lifetime.signal, request, AbortSignal.timeout(80000)]) : lifetime.signal;
     function check() {
@@ -1438,6 +1439,16 @@ function startAI() {
     bridge.busy.add(id);
     if (action === 'send') bridge.confirming = true;
     try {
+      const result = await run(account, check, signal);
+      check();
+      return result;
+    } finally {
+      bridge.busy.delete(id);
+      if (action === 'send') bridge.confirming = false;
+    }
+  }
+  function perform(id, action, name, text, request, submit = true) {
+    return guarded(id, action, request, async (account, check, signal) => {
       if (action === 'send') {
         if (account.media || account.mail || account.kind === 'shopping') return { id, sent: false, reason: 'Sending is unavailable in ' + account.title + '.' };
         if (account.asleep) return { id, sent: false, reason: notLoaded(account) };
@@ -1456,23 +1467,58 @@ function startAI() {
         check();
         if (!approved) return { id, sent: false, reason: account.anySite ? 'Typing cancelled in Relay.' : 'Send cancelled in Relay.' };
       }
-      const result = await drawnForAI(id, () => {
+      return drawnForAI(id, () => {
         if (action === 'read') return aiRead(id, check);
         if (action === 'open') return aiOpen(id, name, check);
         return account.anySite ? aiType(id, name, text, submit, check) : aiSend(id, name, text, check);
       });
-      check();
-      return result;
-    } finally {
-      bridge.busy.delete(id);
-      if (action === 'send') bridge.confirming = false;
-    }
+    });
+  }
+  // The Browser tab's own tools. Looking needs Read only; acting needs Full access; typing
+  // also needs the user's approval in Relay, asked only for a field that is there and isn't a
+  // password field.
+  function browserAction(id, request, signal) {
+    const look = ['snapshot', 'screenshot', 'scroll', 'wait'].includes(request.action);
+    const action = look ? 'read' : ['type', 'fill'].includes(request.action) ? 'send' : 'open';
+    return guarded(id, action, signal, async (account, check, aborted) => {
+      if (!account.anySite) throw Object.assign(new Error('The browser tools work in the Browser tab only.'), { status: 400 });
+      if (account.asleep || !aiContents(account)) return { id, done: false, reason: notLoaded(account) };
+      if (request.action === 'type') {
+        const field = await runInTab(aiContents(account), browserInPage, 'field', { ref: request.ref, field: request.field });
+        check();
+        if (!field?.ok) return { id, done: false, reason: field?.reason || 'No field by that name on the page shown now.', ...(field?.visible ? { visible: field.visible } : {}) };
+        const submit = request.submit !== false;
+        const approved = await ask({ kind: 'send', accept: 'Type', signal: aborted, title: `Type in ${field.name} on ${account.title}${submit ? ' and press Enter' : ''}?`, detail: request.text });
+        check();
+        if (!approved) return { id, done: false, reason: 'Typing cancelled in Relay.' };
+      }
+      if (request.action === 'fill') {
+        // One approval for the whole form, after every field is found and none is a password field.
+        const names = [];
+        for (const item of request.fields) {
+          const field = await runInTab(aiContents(account), browserInPage, 'field', { ref: item.ref, field: item.field });
+          check();
+          if (!field?.ok) return { id, done: false, reason: `${item.field || item.ref}: ${field?.reason || 'No field by that name on the page shown now.'}`, ...(field?.visible ? { visible: field.visible } : {}) };
+          names.push(field.name);
+        }
+        const submit = request.submit === true;
+        const approved = await ask({
+          kind: 'send', accept: 'Fill in', signal: aborted,
+          title: `Fill in ${names.length === 1 ? names[0] : `${names.length} fields`} on ${account.title}${submit ? ' and press Enter' : ''}?`,
+          detail: request.fields.map((item, index) => `${names[index]}: ${item.text}`).join('\n')
+        });
+        check();
+        if (!approved) return { id, done: false, reason: 'Filling in cancelled in Relay.' };
+      }
+      return drawnForAI(id, () => aiBrowse(id, request, check));
+    });
   }
   bridge.door = createClaudeDoor({
     file, listTabs: () => current() ? aiTabs() : [],
     readTab: id => perform(id, 'read'),
     openChat: (id, name) => perform(id, 'open', name),
-    sendMessage: (id, name, text, signal, submit) => perform(id, 'send', name, text, signal, submit)
+    sendMessage: (id, name, text, signal, submit) => perform(id, 'send', name, text, signal, submit),
+    browserAction
   });
   aiBridge = bridge;
   bridge.door.start().then(() => {
@@ -1669,6 +1715,217 @@ async function aiType(id, name, text, submit, check) {
     check();
   }
   return { ...(await aiRead(id, check)), field: field.field, typed: true, sent: submit };
+}
+
+// Electron's names for the keys the browser tools may press.
+const BROWSER_KEY_CODES = { Enter: 'Return', Tab: 'Tab', 'Shift+Tab': 'Tab', Escape: 'Escape', Backspace: 'Backspace', Delete: 'Delete', Space: 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', PageUp: 'PageUp', PageDown: 'PageDown', Home: 'Home', End: 'End' };
+
+// A real mouse click at a point in the page (in the page's own pixels), as a person's would be.
+function clickAt(contents, x, y) {
+  const zoom = contents.getZoomFactor();
+  const at = { x: Math.round(x * zoom), y: Math.round(y * zoom) };
+  contents.sendInputEvent({ type: 'mouseMove', ...at });
+  contents.sendInputEvent({ type: 'mouseDown', ...at, button: 'left', clickCount: 1 });
+  contents.sendInputEvent({ type: 'mouseUp', ...at, button: 'left', clickCount: 1 });
+}
+
+// The point to act on: one given on the screenshot, or the one browserInPage finds for a ref or
+// a text and scrolls into view. The mouse goes there first and the spot is measured again, since
+// pointing can change the page (a hover menu opening, or closing where the mouse left it).
+async function browserSpot(contents, target, { point = true, scroll = true } = {}) {
+  if (!target.ref && !target.text) return { ok: true, x: target.x, y: target.y, hit: true, name: `${target.x}, ${target.y}` };
+  const locate = () => runInTab(contents, browserInPage, 'locate', { ref: target.ref, text: target.text, noScroll: !scroll });
+  const spot = await locate();
+  if (!spot?.ok || spot.href) return spot || { ok: false };
+  if (!point) return spot;
+  await wait(150); // Let the scroll that brought it into view finish.
+  const zoom = contents.getZoomFactor();
+  contents.sendInputEvent({ type: 'mouseMove', x: Math.round(spot.x * zoom), y: Math.round(spot.y * zoom) });
+  await wait(150);
+  const again = await locate();
+  return again?.ok && !again.href ? again : spot;
+}
+
+// Types text into the field browserInPage finds, replacing what it held. Null when it took the
+// text exactly, else the reason it didn't.
+async function typeIntoField(contents, target, text, check) {
+  const field = await runInTab(contents, browserInPage, 'field', { ...target, focus: true });
+  check();
+  if (!field?.ok) return { reason: field?.reason || 'Couldn’t put the cursor in that field.' };
+  await clearFocused(contents);
+  check();
+  await contents.insertText(text);
+  await drawFor(contents, 300);
+  check();
+  const typed = await runInTab(contents, browserInPage, 'text');
+  if (!typed?.ok || !sameText(typed.text, text)) return { reason: 'The field didn’t take the text exactly as written.', field: field.name, typed: typed?.text };
+  return { ok: true, field: field.name };
+}
+
+// The Browser tab's tools (see browserAction). Each action that changes the page answers with a
+// short snapshot of the page it leads to.
+async function aiBrowse(id, request, check) {
+  const account = accounts.get(id);
+  const contents = account && aiContents(account);
+  if (!contents) return { id, done: false, reason: account ? notLoaded(account) : 'No such tab' };
+  const page = async (extra, brief = true) => {
+    check();
+    return { id, ...extra, url: contents.getURL(), ...(await runInTab(contents, browserInPage, 'snapshot', { brief, start: request.start })) };
+  };
+  const stop = (reason, extra = {}) => ({ id, done: false, reason, ...extra });
+  await drawFor(contents, READ_DRAW);
+  check();
+  switch (request.action) {
+    case 'snapshot':
+      return page({}, false);
+    case 'screenshot': {
+      // In the page's own pixels, the ones browser_click takes as x and y.
+      const zoom = contents.getZoomFactor();
+      const { width, height } = account.view.getBounds();
+      const shot = (await contents.capturePage()).resize({ width: Math.round(width / zoom), height: Math.round(height / zoom), quality: 'good' });
+      check();
+      return { id, url: contents.getURL(), width: shot.getSize().width, height: shot.getSize().height, mimeType: 'image/jpeg', image: shot.toJPEG(80).toString('base64') };
+    }
+    case 'click': {
+      const spot = await browserSpot(contents, request);
+      check();
+      if (!spot.ok) return stop(spot.reason || 'Couldn’t find that on the page.', spot.visible ? { visible: spot.visible } : {});
+      if (spot.href) {
+        // A link that opens a new window opens in the tab, as the user's own click does.
+        if (!isAccountURL(account, spot.href)) return stop('That link isn’t a web page.');
+        try { await contents.loadURL(spot.href); } catch { return stop('That link didn’t open.'); }
+      } else if (spot.hit) {
+        clickAt(contents, spot.x, spot.y);
+      } else {
+        // Something covers it, a banner say: click it from script instead.
+        await runInTab(contents, browserInPage, 'press', { ref: request.ref, text: request.text });
+      }
+      await settle(contents);
+      return page({ done: true, clicked: spot.name, ...(spot.hit === false && !spot.href ? { note: 'Something covered it on screen, so it was clicked from script.' } : {}) });
+    }
+    case 'type': {
+      const typed = await typeIntoField(contents, { ref: request.ref, field: request.field }, request.text, check);
+      if (!typed.ok) return stop(`${typed.reason} Enter wasn’t pressed.`, typed.field ? { field: typed.field, typed: typed.typed } : {});
+      if (request.submit !== false) {
+        pressKey(contents, 'Return');
+        await settle(contents);
+      }
+      return page({ done: true, field: typed.field, typed: true, submitted: request.submit !== false });
+    }
+    case 'fill': {
+      const filled = [];
+      for (const item of request.fields) {
+        const typed = await typeIntoField(contents, { ref: item.ref, field: item.field }, item.text, check);
+        if (!typed.ok) return page({ done: false, filled, reason: `${item.field || item.ref}: ${typed.reason} The rest wasn’t filled in and Enter wasn’t pressed.` });
+        filled.push(typed.field);
+      }
+      if (request.submit === true) {
+        pressKey(contents, 'Return');
+        await settle(contents);
+      }
+      return page({ done: true, filled, submitted: request.submit === true });
+    }
+    case 'hover': {
+      const spot = await browserSpot(contents, request);
+      check();
+      if (!spot.ok || spot.href) return stop(spot.reason || 'Couldn’t find a spot to point at.', spot.visible ? { visible: spot.visible } : {});
+      const zoom = contents.getZoomFactor();
+      contents.sendInputEvent({ type: 'mouseMove', x: Math.round(spot.x * zoom), y: Math.round(spot.y * zoom) });
+      await wait(400);
+      return page({ done: true, hovered: spot.name });
+    }
+    case 'drag': {
+      // Point at the start first, then measure the end where it is now, without scrolling away.
+      const from = await browserSpot(contents, request.from);
+      check();
+      if (!from.ok || from.href) return stop(`Start: ${from.reason || 'couldn’t find it.'}`);
+      const to = await browserSpot(contents, request.to, { point: false, scroll: false });
+      check();
+      if (!to.ok || to.href) return stop(`End: ${to.reason || 'couldn’t find it.'}`);
+      const zoom = contents.getZoomFactor();
+      const at = (x, y) => ({ x: Math.round(x * zoom), y: Math.round(y * zoom) });
+      contents.sendInputEvent({ type: 'mouseMove', ...at(from.x, from.y) });
+      contents.sendInputEvent({ type: 'mouseDown', ...at(from.x, from.y), button: 'left', clickCount: 1 });
+      // In steps, so the page sees a drag rather than a jump.
+      for (let step = 1; step <= 10; step += 1) {
+        contents.sendInputEvent({ type: 'mouseMove', ...at(from.x + (to.x - from.x) * step / 10, from.y + (to.y - from.y) * step / 10), modifiers: ['leftButtonDown'] });
+        await wait(30);
+      }
+      contents.sendInputEvent({ type: 'mouseUp', ...at(to.x, to.y), button: 'left', clickCount: 1 });
+      await settle(contents);
+      return page({ done: true, dragged: { from: from.name, to: to.name } });
+    }
+    case 'wait': {
+      // For text to show or go, or a number of seconds, at most 30.
+      const until = Date.now() + (request.seconds || 30) * 1000;
+      const has = async (text) => (await runInTab(contents, browserInPage, 'read')).text.toLowerCase().includes(text.toLowerCase());
+      for (;;) {
+        check();
+        if (request.text && await has(request.text)) return page({ done: true, found: request.text });
+        if (request.gone && !(await has(request.gone))) return page({ done: true, gone: request.gone });
+        if (Date.now() >= until) {
+          if (!request.text && !request.gone) return page({ done: true, waited: request.seconds });
+          return page({ done: false, reason: request.text ? `“${request.text}” didn’t show within ${request.seconds || 30} seconds.` : `“${request.gone}” was still there after ${request.seconds || 30} seconds.` });
+        }
+        await drawFor(contents, 400);
+      }
+    }
+    case 'select': {
+      const chosen = await runInTab(contents, browserInPage, 'select', { ref: request.ref, field: request.field, option: request.option });
+      check();
+      if (!chosen?.ok) return stop(chosen?.reason || 'Couldn’t choose that option.', chosen?.options ? { options: chosen.options } : chosen?.visible ? { visible: chosen.visible } : {});
+      await settle(contents);
+      return page({ done: true, field: chosen.name, chose: chosen.option });
+    }
+    case 'press': {
+      const keyCode = BROWSER_KEY_CODES[request.key];
+      const modifiers = request.key === 'Shift+Tab' ? ['shift'] : [];
+      contents.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+      if (keyCode === 'Return') contents.sendInputEvent({ type: 'char', keyCode: '\r', modifiers });
+      if (keyCode === 'Space') contents.sendInputEvent({ type: 'char', keyCode: ' ', modifiers });
+      contents.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
+      await settle(contents);
+      return page({ done: true, pressed: request.key });
+    }
+    case 'scroll': {
+      let { x, y } = request;
+      if (request.ref) {
+        const spot = await runInTab(contents, browserInPage, 'locate', { ref: request.ref });
+        if (!spot?.ok) return stop(spot?.reason || 'Couldn’t find that on the page.');
+        ({ x, y } = spot);
+      }
+      if (x === undefined || y === undefined) {
+        const zoom = contents.getZoomFactor();
+        const { width, height } = account.view.getBounds();
+        [x, y] = [width / zoom / 2, height / zoom / 2];
+      }
+      const zoom = contents.getZoomFactor();
+      // A wheel turn of about most of a screen; a positive delta scrolls up.
+      const delta = Math.round((account.view.getBounds().height * 0.8)) * (request.direction === 'up' ? 1 : -1);
+      contents.sendInputEvent({ type: 'mouseWheel', x: Math.round(x * zoom), y: Math.round(y * zoom), deltaX: 0, deltaY: delta, canScroll: true });
+      await wait(400);
+      await settle(contents);
+      return page({ done: true, scrolled: request.direction || 'down' });
+    }
+    case 'navigate': {
+      const history = contents.navigationHistory;
+      if (request.url === 'back' || request.url === 'forward') {
+        const step = request.url === 'back' ? -1 : 1;
+        if (!canBrowse(account, step)) return stop(`There is no page to go ${request.url} to.`);
+        history.goToOffset(step);
+      } else if (request.url === 'reload') {
+        contents.reload();
+      } else {
+        const url = addressFor(request.url);
+        if (!url || !isAccountURL(account, url)) return stop('Give an http or https address.');
+        try { await contents.loadURL(url); } catch { return stop('That page didn’t open.'); }
+      }
+      await settle(contents);
+      return page({ done: true });
+    }
+    default:
+      return stop('Unknown browser action.');
+  }
 }
 
 // Sends one text message the way the user would: open the chat, type, press Send. It stops
@@ -1935,7 +2192,9 @@ async function openSession() {
   }
   if (epoch !== sessionEpoch || !win || win.isDestroyed()) return;
   win.webContents.navigationHistory.clear();
-  startAI();
+  // Settings may already have turned AI access on while the window loaded; restarting it would
+  // drop a request already under way.
+  if (!aiBridge) startAI();
   if (accounts.get(activeId)?.docked && win.isVisible()) wake(accounts.get(activeId));
   publish();
 }

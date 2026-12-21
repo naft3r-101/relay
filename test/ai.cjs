@@ -32,7 +32,7 @@ async function call(args, name = 'list_tabs', input = {}) {
   }));
   assert.equal(replies.get(1).protocolVersion, '2025-11-25');
   assert.deepEqual(replies.get('ping'), {});
-  assert.deepEqual(replies.get(2).tools.map(t => t.name), ['list_tabs', 'read_tab', 'open_chat', 'send_message']);
+  assert.deepEqual(replies.get(2).tools.map(t => t.name), ['list_tabs', 'read_tab', 'open_chat', 'browser_snapshot', 'browser_screenshot', 'browser_click', 'browser_type', 'browser_select', 'browser_press', 'browser_scroll', 'browser_fill_form', 'browser_hover', 'browser_drag', 'browser_wait_for', 'browser_navigate', 'send_message']);
   const result = replies.get(3);
   return result.isError ? { error: result.content[0].text } : JSON.parse(result.content[0].text);
 }
