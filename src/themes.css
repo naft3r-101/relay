@@ -120,6 +120,11 @@
 #address::placeholder { color: var(--muted); }
 #address:focus { border-color: var(--accent); background: var(--surface); }
 #address[hidden] { display: none; }
+#signed-in {
+  height: 22px; padding: 0 10px; border: 0; border-radius: 6px; white-space: nowrap;
+  background: var(--accent); color: var(--surface); font-size: 12px; font-weight: 600;
+}
+#signed-in:hover { background: color-mix(in srgb, var(--accent) 86%, var(--ink)); }
 #zoom-control { display: flex; align-items: center; gap: 2px; color: var(--ink); }
 #zoom-control button {
   display: grid; place-items: center; min-width: 24px; height: 22px; padding: 0 7px;

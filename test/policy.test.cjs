@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { ACCOUNTS, isAccountURL, isExternalURL, isSignInURL, addressFor, unreadFromTitle, isAllowedPermission } = require('../src/policy.cjs');
+const { ACCOUNTS, isAccountURL, isExternalURL, isSignInURL, isSignInPage, signInPlan, addressFor, unreadFromTitle, isAllowedPermission } = require('../src/policy.cjs');
 
 const byId = Object.fromEntries(ACCOUNTS.map((account) => [account.id, account]));
 
@@ -33,8 +33,29 @@ test('Browser opens any web page in its own session, but no local files, scripts
   assert.equal(browser.partition, 'persist:browser');
   for (const url of ['https://example.org/', 'http://neverssl.com/', 'https://www.google.com/search?q=relay', 'https://l.facebook.com/l.php?u=x', 'https://example.org:8443/a']) assert.ok(isAccountURL(browser, url), url);
   for (const url of ['file:///C:/Windows', 'javascript:alert(1)', 'data:text/html,hi', 'about:blank', 'chrome://settings', 'mailto:a@example.org', 'https://user:pw@example.org/', 'not a url']) assert.equal(isAccountURL(browser, url), false, url);
+  // Nor programs on this computer, Relay's own service among them.
+  for (const url of ['http://localhost:3000/', 'http://app.localhost/', 'http://127.0.0.1:8080/', 'http://127.1/', 'http://2130706433/', 'http://0.0.0.0/', 'http://[::1]/', 'http://localhost./']) assert.equal(isAccountURL(browser, url), false, url);
+  for (const url of ['https://localhost.example.org/', 'https://127.0.0.1.example.org/', 'http://192.168.1.1/']) assert.ok(isAccountURL(browser, url), url);
   // The other tabs keep their own hosts.
   assert.equal(isAccountURL(byId.amazon, 'https://example.org/'), false);
+});
+
+test('Browser runs in Chrome only on Windows with Chrome installed', () => {
+  const { findChrome } = require('../src/find-chrome.cjs');
+  assert.equal(byId.browser.driven, process.platform === 'win32' && !!findChrome());
+  assert.equal(byId.browser.docked, byId.browser.driven);
+});
+
+test('Browser signs in to Google itself, and to a site’s Google button on that site', () => {
+  for (const url of ['https://accounts.google.com/v3/signin/identifier?continue=x', 'https://accounts.google.com/ServiceLogin', 'https://accounts.google.com/o/oauth2/v2/auth?client_id=1', 'https://appleid.apple.com/auth/authorize']) assert.ok(isSignInPage(url), url);
+  for (const url of ['https://accounts.google.com/CheckCookie?continue=x', 'https://accounts.google.com/Logout', 'https://www.google.com/signin', 'about:blank']) assert.equal(isSignInPage(url), false, url);
+  const login = (next) => ({ start: `https://accounts.google.com/ServiceLogin?continue=${encodeURIComponent(next)}`, back: next });
+  assert.deepEqual(signInPlan('https://accounts.google.com/v3/signin/identifier?continue=https%3A%2F%2Fmail.google.com%2Fmail&flowName=x', 'https://www.google.com/'), login('https://mail.google.com/mail'));
+  assert.deepEqual(signInPlan('https://accounts.google.com/ServiceLogin', 'https://www.google.com/'), login('https://www.google.com/'));
+  assert.deepEqual(signInPlan('https://accounts.google.com/ServiceLogin?continue=javascript%3Aalert(1)', 'https://www.google.com/'), login('https://www.google.com/'));
+  const site = { start: 'https://example.org/login', back: 'https://example.org/login' };
+  for (const url of ['https://accounts.google.com/o/oauth2/v2/auth?client_id=1', 'https://accounts.google.com/gsi/select?client_id=1', 'https://accounts.google.com/v3/signin/identifier?client_id=1&continue=https%3A%2F%2Fx.example',
+    'https://accounts.google.com/v3/signin/identifier?continue=https%3A%2F%2Faccounts.google.com%2Fsignin%2Foauth%2Fconsent', 'https://appleid.apple.com/auth/authorize?client_id=1']) assert.deepEqual(signInPlan(url, 'https://example.org/login'), site, url);
 });
 
 test('the Browser address field opens what was typed or searches Google', () => {
@@ -84,14 +105,16 @@ test('Discord allows only discord.com', () => {
 });
 
 test('YouTube, Reddit and Gmail run in Chrome inside the window on Windows; on a Mac Reddit is a tab', () => {
+  // Browser joins them when Chrome is installed: see its own test above.
+  const others = ACCOUNTS.filter((account) => account.id !== 'browser');
   const [inside, outside] = process.platform === 'win32' ? [['youtube', 'reddit', 'gmail'], []] : [[], ['youtube', 'gmail']];
   // The footer arrows and loading on demand belong to pages Relay draws itself.
   assert.deepEqual([byId.reddit.browse, byId.reddit.lazy], Array(2).fill(process.platform !== 'win32'));
   // Reddit's is Relay's own Chrome, which an assistant can use; the user's everyday one stays out of reach.
-  assert.deepEqual(ACCOUNTS.filter((account) => account.driven).map((account) => account.id), process.platform === 'win32' ? ['reddit'] : []);
+  assert.deepEqual(others.filter((account) => account.driven).map((account) => account.id), process.platform === 'win32' ? ['reddit'] : []);
   assert.deepEqual(ACCOUNTS.filter((account) => account.tools).map((account) => account.id), ['reddit', 'browser']);
   assert.deepEqual(['https://accounts.google.com/o/oauth2', 'https://appleid.apple.com/auth', 'https://accounts.google.com.evil.test/', 'nope'].map(isSignInURL), [true, true, false, false]);
-  assert.deepEqual(ACCOUNTS.filter((account) => account.docked).map((account) => account.id), inside);
+  assert.deepEqual(others.filter((account) => account.docked).map((account) => account.id), inside);
   assert.deepEqual(ACCOUNTS.filter((account) => account.external).map((account) => account.id), outside);
   assert.deepEqual(ACCOUNTS.filter((account) => account.media).map((account) => account.id), ['twitch', 'kick', 'reddit']);
 });

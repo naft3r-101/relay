@@ -1,8 +1,9 @@
 'use strict';
 
 // One way to drive a page for the browser_ tools, whoever draws it: Relay itself (the Browser tab)
-// or Relay's own Chrome (Reddit on Windows, over chrome-dock.cjs's private line). Points are in the
-// page's own pixels. The caller decides what may be read or done; nothing here checks permissions.
+// or Relay's own Chrome (Reddit and Browser on Windows, over chrome-dock.cjs's private line). Points
+// are in the page's own pixels. The caller decides what may be read or done; nothing here checks
+// permissions.
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const callOf = (fn, args) => `(${fn})(${args.map((arg) => JSON.stringify(arg)).join(', ')})`;
 
@@ -46,9 +47,10 @@ function relayPage({ contents, view, world, draw }) {
 }
 
 // The site's page in Relay's own Chrome. `line(method, params, session)` is the private line.
-// Relay joins the page only once an assistant uses it, and leaves again after a quiet while.
+// `main` is the window Relay opened, not a sign-in window or another one the site opened.
+// Relay joins the page only once it is used, and leaves again after a quiet while.
 const QUIET = 120000;
-function createChromePage({ line, isSite, imageFrom }) {
+function createChromePage({ line, main, isSite, imageFrom }) {
   let session = null;
   let target = null;
   let quiet;
@@ -62,9 +64,7 @@ function createChromePage({ line, isSite, imageFrom }) {
     clearTimeout(quiet);
     quiet = setTimeout(leave, QUIET);
     const { targetInfos } = await line('Target.getTargets');
-    // The window Relay opened, not a sign-in window or another one the site opened.
-    const pages = targetInfos.filter((info) => info.type === 'page' && !info.openerId);
-    const page = pages.find((info) => info.targetId === target) || pages.find((info) => isSite(info.url)) || pages[0];
+    const page = targetInfos.find((info) => info.targetId === main());
     if (!page) throw new Error('The page is closed.');
     if (session && target === page.targetId) return page;
     if (session) leave();
@@ -126,6 +126,12 @@ function createChromePage({ line, isSite, imageFrom }) {
       if (!entry || !isSite(entry.url)) return false;
       await ask('Page.navigateToHistoryEntry', { entryId: entry.id });
       return true;
+    },
+    // The page's title, and whether there is a page to go back or forward to.
+    place: async () => {
+      const { currentIndex, entries } = await ask('Page.getNavigationHistory');
+      const leads = (step) => { const entry = entries[currentIndex + step]; return !!entry && isSite(entry.url); };
+      return { url: entries[currentIndex].url, title: entries[currentIndex].title, back: leads(-1), forward: leads(1) };
     },
     reload: () => ask('Page.reload'),
     loading: async () => { try { return await run(() => document.readyState !== 'complete' || location.href === 'about:blank'); } catch { return true; } },

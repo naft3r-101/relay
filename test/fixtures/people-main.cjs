@@ -43,7 +43,7 @@ app.on('session-created', ses => {
 // A test copy that can't start says so in its output, never in a box on the user's screen.
 require('electron').dialog.showErrorBox = (title, text) => { console.error(title, text); app.exit(1); };
 require('../../src/chrome-dock.cjs').createDocks = () => ({
-  ask: async () => { throw Error('No Chrome in this test.'); }, onWindow() {},
+  ask: async () => { throw Error('No Chrome in this test.'); }, main() {}, onWindow() {}, onMove() {}, onSaved() {},
   add: () => ({ show() {}, hide() {}, close() {}, cut() {}, focus() {}, open: async () => false }),
   finish: async () => {}
 });

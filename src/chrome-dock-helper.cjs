@@ -7,10 +7,12 @@ const childProcess = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { StringDecoder } = require('node:string_decoder');
+const { findChrome } = require('./find-chrome.cjs');
 
 // `line`: this Chrome is Relay's own (its folder isn't the user's), and Relay keeps a private line
 // into it: a pipe only the process that started it holds, never a port other programs could use.
-const { owner, folder, ownFolder, radius, line: wantsLine, extra } = JSON.parse(process.argv[2]);
+// `preferences` are the settings that Chrome starts out with.
+const { owner, folder, ownFolder, radius, line: wantsLine, preferences, extra } = JSON.parse(process.argv[2]);
 const GWLP_HWNDPARENT = -8;
 const GWL_STYLE = -16;
 const GWL_EXSTYLE = -20;
@@ -28,6 +30,10 @@ const SWP_FRAMECHANGED = 0x20;
 const SW_HIDE = 0;
 const SW_SHOWNA = 8;
 const WM_CLOSE = 0x10;
+const WM_QUERYENDSESSION = 0x11;
+const WM_ENDSESSION = 0x16;
+const ENDSESSION_CLOSEAPP = 1;
+const SMTO_ABORTIFHUNG = 2;
 const WM_APPCOMMAND = 0x319;
 const APPCOMMAND_BROWSER_REFRESH = 3;
 const HWND_MESSAGE = -3;
@@ -79,6 +85,7 @@ function windows() {
     setLong: user32.func('__stdcall', 'SetWindowLongPtrW', handle, [handle, 'int', handle]),
     setRegion: user32.func('__stdcall', 'SetWindowRgn', 'int', [handle, handle, 'bool']),
     post: user32.func('__stdcall', 'PostMessageW', 'bool', [handle, 'uint32', handle, handle]),
+    send: user32.func('__stdcall', 'SendMessageTimeoutW', handle, [handle, 'uint32', handle, handle, 'uint32', 'uint32', 'void *']),
     foreground: user32.func('__stdcall', 'GetForegroundWindow', handle, []),
     desktop: user32.func('__stdcall', 'GetShellWindow', handle, []),
     toFront: user32.func('__stdcall', 'SetForegroundWindow', 'bool', [handle]),
@@ -109,11 +116,6 @@ function chromeWindows() {
     if (windows().processOf(hwnd) === process) found.push(hwnd);
   }
   return found;
-}
-
-function findChrome() {
-  return [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA]
-    .filter(Boolean).map((folder) => path.join(folder, 'Google', 'Chrome', 'Application', 'chrome.exe')).find((file) => fs.existsSync(file));
 }
 
 // The site's window has only the page's title; an ordinary one's ends with "Google Chrome".
@@ -149,18 +151,35 @@ function connect(child) {
   tell('line', { ready: true });
 }
 
+// Relay's own Chrome saves every sign-in as it quits: asked over the line, or without one the way
+// Windows asks programs to make room for an update. Closing its window instead would end the
+// sign-ins that last until Chrome closes.
+function askOwnChromeToQuit() {
+  if (line) return void line.send(JSON.stringify({ id: 0, method: 'Browser.close' }));
+  for (const hwnd of chromeWindows()) {
+    windows().send(hwnd, WM_QUERYENDSESSION, 0, ENDSESSION_CLOSEAPP, SMTO_ABORTIFHUNG, 1000, null);
+    windows().post(hwnd, WM_ENDSESSION, 1, ENDSESSION_CLOSEAPP);
+  }
+}
+
 // Without a line, a Chrome left over from before would take the new window and leave it unreachable.
-// Asked over the line, it saves its sign-ins as it closes; its windows are only closed if it lingers.
+// Its windows are only closed if it lingers.
 let ownChrome = null;
 async function quitOwnChrome() {
-  if (line) line.send(JSON.stringify({ id: 0, method: 'Browser.close' }));
-  const first = line ? 10 : 0;
+  askOwnChromeToQuit();
   const running = () => chromeProcess() || (ownChrome && ownChrome.exitCode === null && ownChrome.signalCode === null);
   for (let tries = 0; running() && tries < 60; tries += 1) {
-    if (tries >= first && tries % 10 === 0) for (const hwnd of chromeWindows()) windows().post(hwnd, WM_CLOSE, 0, 0);
+    if (tries && tries % 10 === 0) for (const hwnd of chromeWindows()) windows().post(hwnd, WM_CLOSE, 0, 0);
     await new Promise((resolve) => { setTimeout(resolve, 100); });
   }
   return !running();
+}
+
+function writePreferences() {
+  const file = path.join(folder, 'Default', 'Preferences');
+  if (!preferences || fs.existsSync(file)) return;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(preferences));
 }
 
 function createDock(id) {
@@ -312,11 +331,14 @@ function createDock(id) {
     moreOpen = false;
     const joins = wantsLine && !apart && !line;
     if (joins) await quitOwnChrome();
+    writePreferences();
     const others = chromeWindows();
     // Its own Chrome keeps running while another program's window covers it, or an assistant's click
     // would land on nothing, and skips the AI models an everyday Chrome downloads, gigabytes of them.
-    const own = wantsLine ? [...(joins ? ['--remote-debugging-pipe'] : []),
-      '--disable-features=CalculateNativeWinOcclusion,OptimizationGuideModelDownloading,OptimizationGuideOnDeviceModel', ...extra] : [];
+    // It opens no page ahead of time in a window of its own, and with --restore-last-session it keeps
+    // the sign-ins that last until Chrome closes; the pages it had open stay closed.
+    const own = wantsLine ? [...(joins ? ['--remote-debugging-pipe'] : []), '--restore-last-session',
+      '--disable-features=CalculateNativeWinOcclusion,OptimizationGuideModelDownloading,OptimizationGuideOnDeviceModel,Prerender2', ...extra] : [];
     // Detached: when Relay is what started the user's Chrome, closing Relay must not end it.
     const child = childProcess.spawn(chrome, [...(ownFolder ? [`--user-data-dir=${folder}`, '--no-first-run', '--no-default-browser-check'] : []), ...own,
       `--window-position=${x},${y}`, `--window-size=${width},${height}`, `--app=${url}`], { detached: true, stdio: joins ? ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] : 'ignore' }).on('error', () => {});
@@ -401,8 +423,7 @@ process.parentPort.on('message', ({ data: { id, act, ...details } }) => {
   if (act === 'finish') {
     // Relay's own Chrome saves its sign-ins as it closes, so let it. Breaking the line first
     // would cut that short.
-    if (line) line.send(JSON.stringify({ id: 0, method: 'Browser.close' }));
-    else if (wantsLine) for (const hwnd of chromeWindows()) windows().post(hwnd, WM_CLOSE, 0, 0);
+    if (wantsLine) askOwnChromeToQuit();
     else for (const dock of docks.values()) dock.close();
     const until = Date.now() + (wantsLine ? CLOSE_PATIENCE : 0);
     const leave = () => { if (Date.now() < until && chromeProcess()) setTimeout(leave, 30); else process.exit(0); };

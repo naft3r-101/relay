@@ -5,7 +5,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const { version: appVersion } = require('../package.json');
-const { ACCOUNTS, isAccountURL, isExternalURL, isSignInURL, addressFor, unreadFromTitle, isAllowedPermission } = require('./policy.cjs');
+const { ACCOUNTS, isAccountURL, isExternalURL, isSignInURL, isSignInPage, signInPlan, addressFor, unreadFromTitle, isAllowedPermission } = require('./policy.cjs');
 const workspaces = require('./workspaces.cjs');
 const appBar = require('./app-bar.cjs');
 const themes = require('./theme-options.cjs');
@@ -116,8 +116,8 @@ let tipTimer;
 let finishModeMenu;
 let tipReady;
 let docks;
-let ownDocks; // In Relay's own Chrome (policy.cjs, driven).
-const finishDocks = () => Promise.all([docks?.finish(), ownDocks?.finish()]);
+let ownDocks = new Map(); // By app: each has a Chrome of Relay's own (policy.cjs, driven).
+const finishDocks = () => Promise.all([docks?.finish(), ...[...ownDocks.values()].map((own) => own.finish())]);
 let dockInFront;
 let tray;
 let activeId = 'personal';
@@ -432,7 +432,7 @@ function getState() {
     browse: !editing && account?.browse ? {
       back: canBrowse(account, -1), forward: canBrowse(account, 1),
       // The Browser tab's address field shows the page's address, with its history beside it.
-      ...(account.anySite ? { address: account.view?.webContents.getURL() || '', history: { open: historyOpen, revision: browserHistory?.revision ?? 0 } } : {})
+      ...(account.anySite ? { address: (account.driven ? account.at.url : account.view?.webContents.getURL()) || '', apart: !!account.apart, history: { open: historyOpen, revision: browserHistory?.revision ?? 0 } } : {})
     } : null,
     appVersion,
     prompt: prompts.current,
@@ -563,6 +563,7 @@ function layoutViews() {
   const showSites = !editing && !prompts.current;
   const [width, height] = win.getContentSize();
   const card = cardBounds();
+  const cardOf = (account) => (account.anySite && historyOpen ? { ...card, width: Math.max(0, card.width - HISTORY_WIDTH) } : card);
   for (const account of accounts.values()) {
     if (!account.view) continue;
     // A page left full screen in a tab the user switched away from keeps the window full screen.
@@ -570,14 +571,13 @@ function layoutViews() {
       account.view.webContents.executeJavaScript('document.fullscreenElement && document.exitFullscreen()').catch(() => {});
     }
     // A site showing something full screen (a Twitch stream) gets the whole window.
-    account.view.setBounds(account.fullScreen ? { x: 0, y: 0, width, height }
-      : account.anySite && historyOpen ? { ...card, width: Math.max(0, card.width - HISTORY_WIDTH) } : card);
+    account.view.setBounds(account.fullScreen ? { x: 0, y: 0, width, height } : cardOf(account));
     account.view.setVisible(showSites && (account.id === activeId || (account.drawing && onVisibleBar(account.id))) && account.ready && !account.error);
   }
   const shown = accounts.get(activeId);
   const dock = shown && !shown.asleep && !shown.error && showSites && win.isVisible() ? shown.dock : null;
   // First, so a site being hidden can hand it the keyboard.
-  dock?.show(card);
+  dock?.show(cardOf(shown));
   for (const account of accounts.values()) if (account.dock !== dock) account.dock?.hide();
 }
 
@@ -701,7 +701,7 @@ function switchAccount(id) {
   workspace.activeId = activeId = id;
   const next = accounts.get(id);
   wake(next);
-  if (next.apart && next.ready && !next.dock.others && next.leftAt && Date.now() - next.leftAt > APART_REST) void openDock(next, { url: next.url });
+  if (next.apart && next.ready && !next.dock.others && next.leftAt && Date.now() - next.leftAt > APART_REST) void openDock(next, { again: true, url: afterSignIn(next) });
   next.leftAt = 0;
   editing = false;
   layoutViews();
@@ -722,19 +722,21 @@ function registerAccount(definition) {
   };
   accounts.set(account.id, account);
   if (account.driven) {
-    if (!ownDocks) {
-      ownDocks = createDocks({ win, radius: CARD_RADIUS, folder: path.join(people.folder, 'chrome-reddit'), line: true,
+    let own = ownDocks.get(account.id);
+    if (!own) {
+      own = createDocks({ win, radius: CARD_RADIUS, folder: path.join(people.folder, `chrome-${account.id}`), line: true,
+        preferences: account.anySite ? BROWSER_PREFERENCES : undefined,
         extra: app.isPackaged ? [] : JSON.parse(process.env.DUO_TEST_CHROME || '[]') });
-      // Links to other sites open in the user's browser, as from any tab.
-      ownDocks.onWindow((url) => {
-        if (isAccountURL(definition, url)) return false;
-        if (isSignInURL(url)) void signInApart(accounts.get(definition.id));
-        else openExternal(url);
-        return true;
-      });
+      own.onWindow((url) => chromeOpened(accounts.get(definition.id), url));
+      if (account.anySite) {
+        own.onMove((url) => chromeMoved(accounts.get(definition.id), url));
+        own.onSaved((name, done) => setStatus(done ? `${account.label}: saved ${name}` : `${account.label}: ${name} wasn’t saved.`));
+      }
+      ownDocks.set(account.id, own);
     }
-    account.dock = ownDocks.add(account.id, account.url, (change) => dockChanged(account, change));
-    account.chrome = createChromePage({ line: ownDocks.ask, isSite: (url) => isAccountURL(definition, url), imageFrom: (data) => nativeImage.createFromBuffer(data) });
+    account.at = nowhere();
+    account.dock = own.add(account.id, account.url, (change) => dockChanged(account, change));
+    account.chrome = createChromePage({ line: own.ask, main: own.main, isSite: (url) => isAccountURL(definition, url), imageFrom: (data) => nativeImage.createFromBuffer(data) });
   } else if (account.docked) {
     // Starting the helper also closes Relay's leftover Chrome windows after
     // a crash, even when this session starts on a different app.
@@ -780,31 +782,108 @@ function sleep(account) {
   closeView(account);
 }
 
-// Google refuses to sign in to a Chrome that a program is connected to, which is how an assistant
-// reaches this one. So the user signs in with it disconnected (`apart`). It connects again when an
-// assistant needs it, or when the user comes back to the tab a while after leaving it.
-const APART_REST = 5 * 60000;
-async function signInApart(account) {
-  if (!account || account.apart) return;
-  const url = await account.chrome.url().catch(() => account.url);
-  const reopen = await ask({
-    kind: 'sign-in', title: `Reopen ${account.title} to sign in?`, accept: `Reopen ${account.title}`,
-    detail: `Google and Apple can refuse a sign-in while ${account.title} is connected for AI assistants. Relay reopens it without that connection. Then choose how to sign in again.\n\nAnything you’re writing there is lost. It reconnects by itself when an assistant needs it.`
-  });
-  if (reopen && accounts.get(account.id) === account && account.ready) await openDock(account, { url, apart: true });
+// Sites in the Browser tab get no camera, microphone, location or notifications, and can't reach
+// programs on this computer. Chrome asks where to save each file. Relay keeps the tab's history
+// (browser-history.cjs), so Chrome doesn't.
+const BROWSER_PREFERENCES = {
+  profile: { default_content_setting_values: { media_stream_camera: 2, media_stream_mic: 2, geolocation: 2, notifications: 2, loopback_network: 2 } },
+  download: { prompt_for_download: true },
+  history: { saving_disabled: true }
+};
+
+// The Browser tab opens where it was left, but not on a sign-in page.
+function startOf(account) {
+  const last = account.anySite ? browserHistory?.last : '';
+  return last && isAccountURL(account, last) && !isSignInURL(last) ? last : account.url;
 }
 
-// `again` starts Chrome over at its address, apart or connected.
-async function openDock(account, again) {
+// A window that a site in Relay's own Chrome opened. True when Relay takes its address over and the
+// window goes: a sign-in, a page for the Browser tab, or a link for the user's browser. An empty one
+// (Ctrl+T) means the user wants to go somewhere: the Browser tab's address field is for that.
+function chromeOpened(account, url) {
+  if (!account) return false;
+  if (url.startsWith('chrome:')) {
+    if (account.anySite && account.id === activeId && !editing) focusAddress();
+    return !!account.anySite;
+  }
+  if (isSignInURL(url)) void signInApart(account, url);
+  else if (account.anySite) { if (isAccountURL(account, url)) void account.chrome.open(url).catch(() => {}); }
+  else if (isAccountURL(account, url)) return false;
+  else openExternal(url);
+  return true;
+}
+
+// Where a tab in Relay's own Chrome is: the address to show, and the last one Chrome told us about.
+const nowhere = (url = '') => ({ url, heard: '', back: false, forward: false });
+
+// The Browser tab's Chrome went to another address.
+function chromeMoved(account, url) {
+  if (!account || account.asleep || account.apart || account.at.heard === url) return;
+  Object.assign(account.at, { url, heard: url });
+  if (!isSignInURL(url)) Object.assign(account, { site: url, declined: false });
+  browserHistory?.visit(url);
+  publish();
+  void readPlace(account, url);
+  // A user who is signed in only passes through Google's pages.
+  if (isSignInPage(url)) setTimeout(() => { if (account.at.url === url && !account.declined) void signInApart(account, url); }, SIGN_IN_STAY);
+}
+const SIGN_IN_STAY = 1200;
+
+// Chrome doesn't say when a page's title or the way back and forward change, and a title can come late.
+async function readPlace(account, url) {
+  for (const rest of [100, 900, 3000]) {
+    await wait(rest);
+    const place = account.at.url === url && await account.chrome.place().catch(() => null);
+    if (!place || account.at.url !== url || accounts.get(account.id) !== account) return;
+    Object.assign(account.at, { back: place.back, forward: place.forward });
+    browserHistory?.title(place.url, place.title);
+    publish();
+  }
+}
+
+// Google refuses to sign in to a Chrome that a program is connected to, which is how an assistant
+// reaches this one. So the user signs in with it disconnected (`apart`). It connects again when an
+// assistant needs it, or when the user comes back to the tab a while after leaving it. In the Browser
+// tab the user says when they are done, or goes to another address: nothing else tells Relay.
+const APART_REST = 5 * 60000;
+const rested = (account) => !!account.leftAt && Date.now() - account.leftAt > APART_REST;
+const afterSignIn = (account) => (account.anySite ? account.back : account.url);
+async function signInApart(account, page) {
+  if (!account || accounts.get(account.id) !== account || account.apart || account.asking) return;
+  account.asking = true;
+  try {
+    const { start, back } = account.anySite ? signInPlan(page, account.site || account.url) : { start: await account.chrome.url().catch(() => account.url) };
+    const reopen = await ask({
+      kind: 'sign-in', title: `Reopen ${account.title} to sign in?`, accept: `Reopen ${account.title}`,
+      detail: `Google and Apple can refuse a sign-in while ${account.title} is connected for AI assistants. Relay reopens it without that connection. Then ${account.anySite ? 'sign in, and select Done signing in below the page' : 'choose how to sign in again'}.\n\nAnything you’re writing there is lost.${account.anySite ? '' : ' It reconnects by itself when an assistant needs it.'}`
+    });
+    account.declined = !reopen;
+    if (!reopen || accounts.get(account.id) !== account || !account.ready) return;
+    account.back = back;
+    // From here on the user has a while to come and sign in, whichever tab they are on.
+    if (account.id !== activeId) account.leftAt = Date.now();
+    await openDock(account, { again: true, url: start, apart: true });
+  } finally { account.asking = false; }
+}
+
+// The Browser tab's Done signing in.
+function doneSigningIn() {
+  const account = accounts.get(activeId);
+  if (account?.anySite && account.apart && account.ready && !editing) return openDock(account, { again: true, url: afterSignIn(account) });
+}
+
+// `again` starts Chrome over at `url`, apart or connected.
+async function openDock(account, { url = startOf(account), again = false, apart = false } = {}) {
   account.error = '';
-  account.apart = !!again?.apart;
+  account.apart = apart;
+  if (account.driven) account.at = nowhere(apart ? '' : url);
   if (again) {
     account.chrome.leave();
     Object.assign(account, { ready: false, loading: true });
   }
   layoutViews();
   publish();
-  const opened = await (again ? account.dock.reopen(cardBounds(), again) : account.dock.open(cardBounds())).catch((error) => { console.error(error); return false; });
+  const opened = await (again ? account.dock.reopen(cardBounds(), { url, apart }) : account.dock.open(cardBounds(), url)).catch((error) => { console.error(error); return false; });
   if (!win || win.isDestroyed() || accounts.get(account.id) !== account) return;
   if (account.asleep) {
     // Taken off the bar while Chrome was starting.
@@ -820,12 +899,16 @@ async function openDock(account, again) {
   layoutViews();
   publish();
   if (opened && account.id === activeId && !editing) focusSite();
+  const { next } = account;
+  account.next = '';
+  if (opened && next) void goInChrome(account, next);
 }
 
 function dockChanged(account, change) {
   if (accounts.get(account.id) !== account) return;
   if (change === 'closed' && !account.asleep) {
     Object.assign(account, { asleep: true, ready: false, loading: false, apart: false, error: `${account.title} was closed. Open it again to carry on.` });
+    if (account.driven) account.at = nowhere();
     layoutViews();
   }
   // Going from one to the other, the new one can report its focus before the old one's blur.
@@ -848,6 +931,18 @@ function setDockShortcuts(on) {
     if (!on) globalShortcut.unregister(keys);
     else if (!globalShortcut.isRegistered(keys)) globalShortcut.register(keys, () => switchAccount(target()));
   }
+  // The Browser tab's own keys: its address field and its history are Relay's, not Chrome's.
+  const inBrowser = on && accounts.get(dockInFront)?.anySite;
+  for (const [keys, act] of Object.entries({ 'Ctrl+L': focusAddress, 'Ctrl+H': () => void historyAction('toggle') })) {
+    if (!inBrowser) globalShortcut.unregister(keys);
+    else if (!globalShortcut.isRegistered(keys)) globalShortcut.register(keys, act);
+  }
+}
+
+function focusAddress() {
+  win.focus();
+  win.webContents.focus();
+  win.webContents.send('duo:focus-address');
 }
 
 function nextAccountId(step) {
@@ -935,6 +1030,7 @@ function showAlert(account) {
 // Never step back onto a login reset's blank page or leave the account's own site.
 function canBrowse(account, offset) {
   if (!account?.browse || !account.ready || ![-1, 1].includes(offset)) return false;
+  if (account.driven) return !account.apart && (offset < 0 ? account.at.back : account.at.forward);
   const history = account.view.webContents.navigationHistory;
   return history.canGoToOffset(offset) &&
     isAccountURL(account, history.getEntryAtIndex(history.getActiveIndex() + offset).url);
@@ -943,6 +1039,11 @@ function canBrowse(account, offset) {
 function browse(offset) {
   const account = accounts.get(activeId);
   if (editing || !canBrowse(account, offset)) return;
+  if (account.driven) {
+    void account.chrome.go(offset).catch(() => {});
+    account.dock.focus();
+    return;
+  }
   const contents = account.view.webContents;
   contents.navigationHistory.goToOffset(offset);
   contents.focus();
@@ -951,14 +1052,37 @@ function browse(offset) {
 // The Browser tab's address field: an address, or a search.
 function go(text) {
   const account = accounts.get(activeId);
-  const url = account?.anySite && !editing && account.view ? addressFor(text) : null;
+  const url = account?.anySite && !editing && (account.view || account.driven) ? addressFor(text) : null;
   if (!url || !isAccountURL(account, url)) return;
+  if (account.driven) return void goInChrome(account, url);
   account.error = '';
   account.loading = true;
   layoutViews();
   publish();
   account.view.webContents.loadURL(url).catch((error) => failAccount(account, error));
   account.view.webContents.focus();
+}
+
+// Also opens a Chrome that was closed, and connects one the user signed in with.
+async function goInChrome(account, url) {
+  if (!account.ready && !account.asleep) {
+    account.next = url; // Chrome is still opening.
+    return;
+  }
+  if (account.asleep || account.apart) {
+    const again = !account.asleep;
+    account.asleep = false;
+    account.loading = true;
+    return openDock(account, { again, url });
+  }
+  account.loading = true;
+  publish();
+  account.dock.focus();
+  // A page that can't be opened has Chrome's own message about it.
+  await account.chrome.open(url).catch(() => {});
+  if (accounts.get(account.id) !== account) return;
+  account.loading = false;
+  publish();
 }
 
 // The history panel beside the Browser tab's page. Only Relay's own window can ask.
@@ -978,7 +1102,7 @@ async function historyAction(action, value) {
   historyOpen = action === 'toggle' && !historyOpen;
   layoutViews();
   // The panel takes the keyboard for its search field, and gives it back to the page.
-  if (historyOpen) win.webContents.focus();
+  if (historyOpen) { if (account.docked) win.focus(); win.webContents.focus(); }
   publish();
   if (!historyOpen) focusSite();
 }
@@ -1207,6 +1331,8 @@ function createAccountView(account) {
     if (USER_INPUT.has(input.type)) lastInput = Date.now();
   });
   const fromUser = () => Date.now() - lastInput < USER_INPUT_WINDOW;
+  // The only web pages the Browser tab turns away are on this computer: not for the user's browser either.
+  const openOutside = (url) => { if (!account.anySite || !/^https?:/i.test(url)) openExternal(url); };
 
   contents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith(`blob:${home}/`)) {
@@ -1217,7 +1343,7 @@ function createAccountView(account) {
     } else if (isAccountURL(account, url)) {
       contents.loadURL(url).catch((error) => failAccount(account, error));
     } else {
-      openExternal(url);
+      openOutside(url);
     }
     return { action: 'deny' };
   });
@@ -1237,7 +1363,7 @@ function createAccountView(account) {
     // Send the link to the browser only when the user clicked it in the site's own page,
     // never when an embedded frame tries to move the whole tab.
     const initiator = event.initiator;
-    if ((!initiator || initiator === contents.mainFrame) && fromUser()) openExternal(url);
+    if ((!initiator || initiator === contents.mainFrame) && fromUser()) openOutside(url);
   };
   contents.on('will-navigate', guardNavigation);
   contents.on('will-redirect', (event, url, _inPlace, isMainFrame) => {
@@ -1321,8 +1447,7 @@ function createAccountView(account) {
     // Chrome's key for the address field.
     if (account.anySite && account.id === activeId && key === 'l' && !input.shift && !input.alt && (IS_MAC ? input.meta : input.control)) {
       event.preventDefault();
-      win.webContents.focus();
-      win.webContents.send('duo:focus-address');
+      focusAddress();
       return;
     }
     const target = tabOrder()[Number(key) - 1];
@@ -1354,9 +1479,7 @@ function createAccountView(account) {
     }
     if (template.length) Menu.buildFromTemplate(template).popup({ window: win });
   });
-  // The Browser tab opens where it was left.
-  const start = account.anySite && isAccountURL(account, browserHistory?.last) ? browserHistory.last : account.url;
-  contents.loadURL(start).catch((error) => failAccount(account, error));
+  contents.loadURL(startOf(account)).catch((error) => failAccount(account, error));
 }
 
 function adjustZoom(delta) {
@@ -1669,7 +1792,7 @@ function aiTabs() {
     .map(({ id, label, title, ready, error, unread }) => ({ id, label, title, ready, error, unread, active: id === activeId }));
 }
 
-const notLoaded = (account) => account.apart ? `The user is signing in to ${account.title}, so it is disconnected for now. Ask them to finish and close any sign-in window, then try again.` : account.docked && !account.driven ? `${account.title} runs in Chrome, where Relay can’t read it.` : account.error || (account.external ? `${account.title} opens in Chrome, outside Relay.` : !onVisibleBar(account.id) ? 'This app isn’t currently on the bar.' : account.asleep ? 'Open this tab in Relay to load it.' : 'This tab hasn’t finished loading.');
+const notLoaded = (account) => account.apart && account.anySite ? 'The user is signing in to a site in Browser, so it is disconnected for now. Ask them to select Done signing in below the page, then try again.' : account.apart ? `The user is signing in to ${account.title}, so it is disconnected for now. Ask them to finish and close any sign-in window, then try again.` : account.docked && !account.driven ? `${account.title} runs in Chrome, where Relay can’t read it.` : account.error || (account.external ? `${account.title} opens in Chrome, outside Relay.` : !onVisibleBar(account.id) ? 'This app isn’t currently on the bar.' : account.asleep ? 'Open this tab in Relay to load it.' : 'This tab hasn’t finished loading.');
 
 // The tab's page, if it is loaded and still on its own site.
 function aiContents(account) {
@@ -1692,8 +1815,8 @@ async function openForAI(account, check) {
     return !!page();
   };
   if (account.apart) {
-    if (!allowsAI(account.id, 'open') || account.dock.others || !win.isVisible()) return false;
-    if (account.ready) void openDock(account, { url: account.url });
+    if (!allowsAI(account.id, 'open') || account.dock.others || !win.isVisible() || (account.anySite && !rested(account))) return false;
+    if (account.ready) void openDock(account, { again: true, url: afterSignIn(account) });
   }
   if (!allowsAI(account.id, 'open')) return !account.asleep && loaded();
   if (account.asleep) {
@@ -2296,7 +2419,8 @@ function lockRelay(requested) {
     tipView = null;
   }
   draining = Promise.all([sessionPersistence.flush(), finishDocks()]);
-  docks = ownDocks = null;
+  docks = null;
+  ownDocks = new Map();
   editing = false;
   mode = 'normal';
   transientStatus = '';
@@ -2477,7 +2601,8 @@ async function createWindow() {
     readSystemMode = null;
     win = null;
     tipView = null;
-    docks = ownDocks = null;
+    docks = null;
+    ownDocks = new Map();
     accounts.clear();
   });
   if (people.locked) await showLock();
@@ -2529,6 +2654,7 @@ function registerIPC() {
   handle('duo:browse', browse);
   handle('duo:go', go);
   handle('duo:history', historyAction);
+  handle('duo:signed-in', doneSigningIn);
   handle('duo:zoom', (step) => { if ([-1, 0, 1].includes(step)) adjustZoom(step / 10); });
   handle('duo:help', showHelp);
   handle('duo:menu', showMenu);

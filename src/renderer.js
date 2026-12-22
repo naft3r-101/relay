@@ -8,6 +8,7 @@ const tabIds = () => tabsOnBar().map((tab) => tab.dataset.account);
 const tips = {
   shopping: ['Your own shopping session.', 'Amazon Shopping opens here with a separate login. Use the arrows below to go back and forward.'],
   browser: ['Go anywhere.', 'Type an address or a search in the field below the page. Sites can’t use your camera, microphone or notifications here, and Google won’t sign you in.'],
+  browserInChrome: ['Go anywhere.', 'Type an address or a search in the field below the page. Browser runs in a Chrome of Relay’s own, apart from yours. To sign in with Google or Apple, Relay offers to reopen it first.'],
   whatsapp: ['Your phone makes the introduction.', 'Open Linked devices on your phone, then scan the QR code here.'],
   meta: ['Log in once.', 'Use your Facebook or Instagram login. This tab keeps you signed in, even after a restart.'],
   linkedin: ['Sign in once.', 'Use your LinkedIn email and password. This tab keeps you signed in, even after a restart.'],
@@ -115,6 +116,9 @@ function render(next) {
   const address = $('address');
   address.hidden = typeof state.browse?.address !== 'string';
   if (document.activeElement !== address || !document.hasFocus()) address.value = state.browse?.address ?? '';
+  // Signing in, Chrome is on its own: Relay can't see its address until the user is done.
+  address.placeholder = state.browse?.apart ? 'Signing in. Type an address to carry on.' : 'Search Google or type an address';
+  $('signed-in').hidden = !state.browse?.apart;
   renderHistory(state);
   // The zoom shows only when the open tab isn't at 100%, with the way back one click away.
   const zoomed = !!state.zoom && state.zoom !== 100;
@@ -196,7 +200,7 @@ function render(next) {
   $('placeholder-eyebrow').textContent = `YOUR ${active.id.toUpperCase()} SPACE`;
   $('placeholder-title').textContent = active.error ? 'Let’s get you reconnected.' : 'Relay';
   $('placeholder-description').textContent = active.error || `Opening ${active.title}`;
-  [$('tip-title').textContent, $('tip-text').textContent] = tips[active.kind] || tips.whatsapp;
+  [$('tip-title').textContent, $('tip-text').textContent] = tips[active.kind === 'browser' && active.docked ? 'browserInChrome' : active.kind] || tips.whatsapp;
   $('loading-indicator').hidden = !!active.error;
   $('retry').hidden = !active.error;
   $('status-text').textContent = state.status || (active.error ? `${active.label} · Connection interrupted` : active.loading ? `Opening ${active.title}…` : active.media || active.mail || active.docked || ['shopping', 'browser'].includes(active.kind) ? active.title : `${active.title} Web`);
@@ -652,6 +656,7 @@ window.addEventListener('keydown', (event) => {
     focusAddress();
   }
 });
+$('signed-in').addEventListener('click', () => run(() => window.duo.signedIn()));
 $('retry').addEventListener('click', () => run(() => window.duo.reload()));
 $('help').addEventListener('click', () => run(() => window.duo.help()));
 $('menu').addEventListener('click', () => run(() => window.duo.menu()));

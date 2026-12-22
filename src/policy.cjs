@@ -1,5 +1,11 @@
 'use strict';
 
+const { findChrome } = require('./find-chrome.cjs');
+
+// The Browser tab runs in a Chrome of Relay's own on Windows, so Google can sign in there. Without
+// Chrome, and on a Mac, Relay draws its pages itself.
+const BROWSER_IN_CHROME = process.platform === 'win32' && !!findChrome();
+
 // `hosts` limits navigation and permissions. An entry starting with "." also
 // allows that domain's subdomains (Meta logins move between www, web and m).
 // browse: Back and Forward arrows in the status bar, for sites that open profiles, posts,
@@ -42,8 +48,8 @@ const ACCOUNTS = Object.freeze([
   // The store gets a separate persistent session and only loads when opened.
   Object.freeze({ id: 'amazon', label: 'Amazon', title: 'Amazon Shopping', kind: 'shopping', brand: '#ff9900', browse: true, lazy: true, url: 'https://www.amazon.com/', partition: 'persist:amazon', hosts: Object.freeze(['amazon.com', 'www.amazon.com']) }),
   // anySite: a plain browser with an address field. It goes to any http or https site, so no site
-  // in it gets the camera, microphone, screen or notifications, and assistants can't reach it.
-  Object.freeze({ id: 'browser', label: 'Browser', title: 'Browser', kind: 'browser', brand: '#0d9488', browse: true, lazy: true, anySite: true, tools: true, url: 'https://www.google.com/', partition: 'persist:browser', hosts: Object.freeze([]) })
+  // in it gets the camera, microphone, screen or notifications.
+  Object.freeze({ id: 'browser', label: 'Browser', title: 'Browser', kind: 'browser', brand: '#0d9488', docked: BROWSER_IN_CHROME, driven: BROWSER_IN_CHROME, browse: true, lazy: true, anySite: true, tools: true, url: 'https://www.google.com/', partition: 'persist:browser', hosts: Object.freeze([]) })
 ]);
 
 // Meta's and Reddit's outbound-link redirectors belong in the user's browser, not inside a tab.
@@ -52,10 +58,13 @@ const LINK_SHIMS = new Set(['out.reddit.com', 'l.facebook.com', 'lm.facebook.com
 const LINKEDIN_SHIM = /^\/(?:redir\/redirect|safety\/go)(?:\/|$)/;
 const isLinkedInShim = (url) => (url.hostname === 'linkedin.com' || url.hostname.endsWith('.linkedin.com')) && LINKEDIN_SHIM.test(url.pathname);
 
+// Programs on this computer, which the web and assistants have no business reaching.
+const LOCAL = /^(?:(?:.+\.)?localhost\.?|127(?:\.\d+){3}|0\.0\.0\.0|\[::1?\])$/;
+
 function isAccountURL(account, value) {
   try {
     const url = new URL(value);
-    if (account.anySite) return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password;
+    if (account.anySite) return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password && !LOCAL.test(url.hostname);
     if (url.protocol !== 'https:' || url.port || url.username || url.password || LINK_SHIMS.has(url.hostname) || isLinkedInShim(url)) return false;
     return account.hosts.some((host) => host.startsWith('.')
       ? url.hostname === host.slice(1) || url.hostname.endsWith(host)
@@ -78,6 +87,23 @@ function addressFor(text) {
 // Signing in with Google or Apple happens in a window of theirs, which answers the site's.
 function isSignInURL(value) {
   try { return ['accounts.google.com', 'appleid.apple.com'].includes(new URL(value).hostname); } catch { return false; }
+}
+
+// The page itself, not a stop on the way back to a site the user is already signed in to.
+function isSignInPage(value) {
+  return isSignInURL(value) && /signin|servicelogin|accountchooser|interactivelogin|\/oauth2?\/|\/auth\//i.test(new URL(value).pathname);
+}
+
+// Where the Browser tab opens again for the user to sign in, and where it goes once they have.
+// Google's own sign-in can start over. One that a site asked for has to start on that site.
+function signInPlan(value, site) {
+  const { hostname, pathname, searchParams } = new URL(value);
+  let next = '';
+  try { next = new URL(searchParams.get('continue')); } catch { /* It says nothing about where it goes. */ }
+  const forSite = hostname !== 'accounts.google.com' || /oauth|\/gsi\//i.test(pathname) || searchParams.has('client_id') || next.hostname === hostname;
+  if (forSite) return { start: site, back: site };
+  const back = /^https?:$/.test(next.protocol) ? next.href : site;
+  return { start: `https://accounts.google.com/ServiceLogin?continue=${encodeURIComponent(back)}`, back };
 }
 
 function isExternalURL(value) {
@@ -104,4 +130,4 @@ function isAllowedPermission(permission, account) {
   return [...sensitive, 'fullscreen', 'clipboard-sanitized-write', 'persistent-storage'].includes(permission);
 }
 
-module.exports = { ACCOUNTS, isAccountURL, isExternalURL, isSignInURL, addressFor, unreadFromTitle, isAllowedPermission };
+module.exports = { ACCOUNTS, isAccountURL, isExternalURL, isSignInURL, isSignInPage, signInPlan, addressFor, unreadFromTitle, isAllowedPermission };

@@ -3,6 +3,8 @@
 // The real app with sample web pages, never the real internet. The Browser tab's pages say
 // which address they were loaded from and link to one another.
 const { app, session } = require('electron');
+// These pages are drawn by Relay, as on a Mac. test/browser-chrome.cjs has the Browser tab in Chrome.
+if (!process.env.DUO_TEST_BROWSER_IN_CHROME) require('../../src/find-chrome.cjs').findChrome = () => null;
 const { ACCOUNTS, isAccountURL } = require('../../src/policy.cjs');
 
 if (!process.env.DUO_TEST_USER_DATA) throw new Error('The Browser test requires a temporary profile.');

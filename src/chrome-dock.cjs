@@ -13,15 +13,21 @@ const CHROME_FOLDER = path.join(process.env.LOCALAPPDATA || '', 'Google', 'Chrom
 const FINISH_PATIENCE = 4000;
 
 // The private line into Relay's own Chrome, in Chrome's DevTools protocol. It only follows which
-// windows are open, until an assistant uses a page (ai-pages.cjs). While it is connected Chrome tells
-// every site that a program controls it, and Google then refuses sign-ins: see reopen.
+// windows are open and at what address, until Relay or an assistant uses a page (ai-pages.cjs).
+// While it is connected Chrome tells every site that a program controls it, and Google then refuses
+// sign-ins: see reopen.
 const ANSWER_PATIENCE = 20000;
 function createLine(send) {
   let last = 0;
   const waiting = new Map();
-  const judged = new Set(); // Windows already kept or closed, by their first address.
+  const others = new Map(); // Every window but the site's own: whether it was judged by its first address.
+  const files = new Map(); // Downloads under way, by name.
   const self = {
+    main: null, // The site's own window.
     opened: null,
+    moved: null,
+    saved: null,
+    expect() { self.main = null; },
     ask(method, params = {}, sessionId) {
       return new Promise((resolve, reject) => {
         const id = ++last;
@@ -31,7 +37,13 @@ function createLine(send) {
       });
     },
     hear({ text, ready, gone }) {
-      if (ready) { judged.clear(); self.ask('Target.setDiscoverTargets', { discover: true }).catch(() => {}); return; }
+      if (ready) {
+        others.clear();
+        self.expect();
+        self.ask('Target.setDiscoverTargets', { discover: true }).catch(() => {});
+        if (self.saved) self.ask('Browser.setDownloadBehavior', { behavior: 'default', eventsEnabled: true }).catch(() => {});
+        return;
+      }
       if (gone) {
         for (const { reject, timer } of waiting.values()) { clearTimeout(timer); reject(new Error('Chrome is closed.')); }
         waiting.clear();
@@ -46,26 +58,41 @@ function createLine(send) {
         else call?.resolve(result);
         return;
       }
+      if (method === 'Browser.downloadWillBegin') files.set(params.guid, params.suggestedFilename);
+      if (method === 'Browser.downloadProgress' && params.state !== 'inProgress') {
+        self.saved(files.get(params.guid), params.state === 'completed');
+        files.delete(params.guid);
+      }
       if (method !== 'Target.targetCreated' && method !== 'Target.targetInfoChanged') return;
       const { targetId, type, url, openerId } = params.targetInfo;
-      if (type !== 'page' || !openerId || !/^https?:/.test(url) || judged.has(targetId)) return;
-      judged.add(targetId);
-      if (self.opened?.(url)) self.ask('Target.closeTarget', { targetId }).catch(() => {});
+      if (type !== 'page') return;
+      if (!self.main && !openerId && !others.has(targetId)) self.main = targetId;
+      const web = /^https?:/.test(url);
+      if (targetId === self.main) {
+        if (web) self.moved?.(url);
+        return;
+      }
+      if (others.get(targetId)) return;
+      // Ctrl+T and Ctrl+N open an empty window of Chrome's own.
+      const known = web || /^chrome:\/\/new-?tab/.test(url);
+      others.set(targetId, known);
+      if (known && self.opened?.(url)) self.ask('Target.closeTarget', { targetId }).catch(() => {});
     }
   };
   return self;
 }
 
 // `radius` rounds the corners like Relay's other sites. With `line`, `folder` is a Chrome of
-// Relay's own, which an assistant can use: see createLine. `extra` is for tests.
-function createDocks({ win, folder = CHROME_FOLDER, radius, line: wantsLine = false, extra = [] }) {
+// Relay's own, which an assistant can use: see createLine. It starts out with `preferences`.
+// `extra` is for tests.
+function createDocks({ win, folder = CHROME_FOLDER, radius, line: wantsLine = false, preferences, extra = [] }) {
   const docks = new Map();
   let helper;
   let finished;
   const line = wantsLine ? createLine((text) => helper?.postMessage({ act: 'line', text })) : null;
 
   function start() {
-    const options = { owner: Number(win.getNativeWindowHandle().readBigUInt64LE()), folder, ownFolder: folder !== CHROME_FOLDER, radius, line: wantsLine, extra };
+    const options = { owner: Number(win.getNativeWindowHandle().readBigUInt64LE()), folder, ownFolder: folder !== CHROME_FOLDER, radius, line: wantsLine, preferences, extra };
     const started = utilityProcess.fork(path.join(__dirname, 'chrome-dock-helper.cjs'), [JSON.stringify(options)], { serviceName: 'Relay Chrome windows' });
     started.on('message', ({ id, ...message }) => (id === 'line' ? line.hear(message) : docks.get(id)?.(message)));
     started.on('exit', () => {
@@ -83,9 +110,13 @@ function createDocks({ win, folder = CHROME_FOLDER, radius, line: wantsLine = fa
   };
 
   return {
-    // Calls into Relay's own Chrome, and who hears of the windows its sites open.
+    // Calls into Relay's own Chrome, and who hears of the windows its sites open, where the site's own
+    // window goes, and the files it saved.
     ask: line?.ask,
+    main: () => line.main,
     onWindow(hear) { line.opened = hear; },
+    onMove(hear) { line.moved = hear; },
+    onSaved(hear) { line.saved = hear; },
     // `changed` hears 'focus', 'blur', 'full-screen', 'closed' when the user closed the window, and
     // 'called' when Chrome brings a hidden one forward (a click on one of the site's notifications).
     add(id, url, changed) {
@@ -115,13 +146,14 @@ function createDocks({ win, folder = CHROME_FOLDER, radius, line: wantsLine = fa
         // Other windows are open in it, such as Google's sign-in. Only known while it is `apart`.
         get others() { return state.others; },
         // Resolves to false when Chrome is missing or didn't open the site.
-        open(area) {
+        open(area, to = url) {
           if (state.isOpen) return Promise.resolve(true);
           if (!opening) {
             if (!helper) start();
+            line?.expect();
             opening = Promise.withResolvers();
             const { x, y } = win.getContentBounds();
-            ask('open', { url, at: { ...area, x: x + area.x, y: y + area.y } });
+            ask('open', { url: to, at: { ...area, x: x + area.x, y: y + area.y } });
           }
           return opening.promise;
         },
