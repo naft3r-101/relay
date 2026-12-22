@@ -13,7 +13,8 @@ const CHROME_FOLDER = path.join(process.env.LOCALAPPDATA || '', 'Google', 'Chrom
 const FINISH_PATIENCE = 4000;
 
 // The private line into Relay's own Chrome, in Chrome's DevTools protocol. It only follows which
-// windows are open, until an assistant uses a page (ai-pages.cjs).
+// windows are open, until an assistant uses a page (ai-pages.cjs). While it is connected Chrome tells
+// every site that a program controls it, and Google then refuses sign-ins: see reopen.
 const ANSWER_PATIENCE = 20000;
 function createLine(send) {
   let last = 0;
@@ -88,20 +89,21 @@ function createDocks({ win, folder = CHROME_FOLDER, radius, line: wantsLine = fa
     // `changed` hears 'focus', 'blur', 'full-screen', 'closed' when the user closed the window, and
     // 'called' when Chrome brings a hidden one forward (a click on one of the site's notifications).
     add(id, url, changed) {
-      const state = { isOpen: false, fullScreen: false };
+      const state = { isOpen: false, fullScreen: false, others: false };
       let opening;
       const ask = (act, details) => helper?.postMessage({ id, act, ...details });
-      docks.set(id, ({ change, opened, fullScreen }) => {
+      docks.set(id, ({ change, opened, fullScreen, others }) => {
         if (change === 'opened') {
           state.isOpen = opened;
           opening?.resolve(opened);
           opening = null;
           return;
         }
+        if (change === 'others') { state.others = others; return; }
         if (change === 'full-screen') state.fullScreen = fullScreen;
         if (change === 'closed' || change === 'lost') {
           const wasOpen = state.isOpen;
-          Object.assign(state, { isOpen: false, fullScreen: false });
+          Object.assign(state, { isOpen: false, fullScreen: false, others: false });
           opening?.resolve(false);
           opening = null;
           if (wasOpen) changed('closed');
@@ -110,6 +112,8 @@ function createDocks({ win, folder = CHROME_FOLDER, radius, line: wantsLine = fa
       return {
         get isOpen() { return state.isOpen; },
         get fullScreen() { return state.fullScreen; },
+        // Other windows are open in it, such as Google's sign-in. Only known while it is `apart`.
+        get others() { return state.others; },
         // Resolves to false when Chrome is missing or didn't open the site.
         open(area) {
           if (state.isOpen) return Promise.resolve(true);
@@ -119,6 +123,16 @@ function createDocks({ win, folder = CHROME_FOLDER, radius, line: wantsLine = fa
             const { x, y } = win.getContentBounds();
             ask('open', { url, at: { ...area, x: x + area.x, y: y + area.y } });
           }
+          return opening.promise;
+        },
+        // Starts Relay's own Chrome again at `to`: `apart` from its line so the user can sign in, or back on it.
+        reopen(area, { url: to, apart }) {
+          if (opening) return opening.promise;
+          Object.assign(state, { isOpen: false, fullScreen: false, others: false });
+          if (!helper) start();
+          opening = Promise.withResolvers();
+          const { x, y } = win.getContentBounds();
+          ask('reopen', { url: to, apart, at: { ...area, x: x + area.x, y: y + area.y } });
           return opening.promise;
         },
         show(area) {

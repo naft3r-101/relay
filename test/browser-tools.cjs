@@ -17,6 +17,7 @@ const errors = [];
 
 // One MCP tool call through the real server, against this test's own profile. Gives back the
 // tool's content: text results parsed, an image as { image, mimeType }.
+let size; // Of the last answer, as an assistant gets it.
 function mcp(profile, name, input = {}) {
   const lines = [
     { id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'offline-test', version: '1' } } },
@@ -30,7 +31,9 @@ function mcp(profile, name, input = {}) {
       const { result } = JSON.parse(out.trim().split('\n').find(line => JSON.parse(line).id === 2));
       if (result.isError) return resolve({ error: result.content[0].text });
       const image = result.content.find(item => item.type === 'image');
-      const text = JSON.parse(result.content.find(item => item.type === 'text').text);
+      const written = result.content.find(item => item.type === 'text').text;
+      const text = JSON.parse(written);
+      size = written.length;
       resolve(image ? { ...text, image: image.data, mimeType: image.mimeType } : text);
     });
     child.stdin.end(lines);
@@ -216,7 +219,18 @@ function mcp(profile, name, input = {}) {
     const ad = links.find((item) => item.name === 'Sponsored');
     assert.match(ad.href, /^https:\/\/example\.org\/ad\?za=x+…$/); assert.ok(ad.href.length < 200, `${ad.href.length} characters`);
     assert.equal((await tool('browser_click', { ref: ad.ref })).url, `https://example.org/ad?za=${'x'.repeat(2000)}`);
-    result = await tool('browser_navigate', { url: 'back' });
+    // A long page comes in parts under 50,000 characters, with the controls nearest the screen.
+    await tool('browser_navigate', { url: 'https://example.org/long' });
+    assert.ok(size < 50000, `${size} characters`);
+    snap = await tool('browser_snapshot');
+    assert.ok(size < 50000 && size > 30000, `${size} characters`);
+    assert.match(snap.moreElements, /^Listed \d+ of 700, the nearest to the screen\./);
+    assert.deepEqual([snap.elements[0].name, snap.elements[1].name, snap.elements.some((item) => item.name === 'Item 699')], ['Item 0', 'Item 1', false]);
+    let all = snap.text;
+    for (let more = snap; more.more; all += more.text) more = await tool('browser_snapshot', { start: Number(/start (\d+)/.exec(more.more)[1]) });
+    assert.equal(all.length, snap.textLength); assert.match(all, /Item 699/);
+    assert.equal((await tool('browser_click', { text: 'Item 699' })).url, 'https://example.org/item/699');
+    result = await tool('browser_navigate', { url: 'https://example.org/second' });
     assert.equal(result.url, 'https://example.org/second');
     assert.match((await tool('browser_navigate', { url: 'file:///C:/Windows/win.ini' })).url, /^https:\/\/www\.google\.com\/search/);
     await waitForApp(page, async () => (await window.duo.getState()).browse?.address?.startsWith('https://www.google.com/search'));

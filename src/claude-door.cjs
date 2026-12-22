@@ -521,12 +521,13 @@ function browserInPage(command, args = {}) {
     store.refs.set(ref, element);
     return ref;
   };
+  // Ads carry links of thousands of characters, which only fill an assistant's reading space.
+  const cut = (href) => (href.length > 300 ? href.slice(0, 100) + '…' : href);
   const describe = (element) => {
     const item = { ref: refOf(element), role: roleOf(element), name: nameOf(element) };
     if (isPassword(element)) return { ...item, password: true };
     if (element.disabled) item.disabled = true;
-    // Ads carry links of thousands of characters, which only fill an assistant's reading space.
-    if (element.matches('a[href]') && /^https?:/i.test(element.href)) item.href = element.href.length > 300 ? element.href.slice(0, 100) + '…' : element.href;
+    if (element.matches('a[href]') && /^https?:/i.test(element.href)) item.href = cut(element.href);
     if (element.type === 'checkbox' || element.type === 'radio') item.checked = element.checked;
     else if (element.getAttribute('aria-checked')) item.checked = element.getAttribute('aria-checked') === 'true';
     if (element.getAttribute('aria-selected') === 'true') item.selected = true;
@@ -558,18 +559,32 @@ function browserInPage(command, args = {}) {
   const pageText = () => docs.map((doc, index) => (index ? `\n[frame ${doc.location.href}]\n` : '') + String((components ? drawnText(doc.body) : doc.body?.innerText) || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()).join('\n');
   if (command === 'read') return { text: pageText() };
   if (command === 'snapshot') {
-    const LIMIT = 100000;
+    // Some assistants get only the start of an answer over 50,000 characters, so all of one stays
+    // under that: a part of a long text, and of many controls the ones nearest the screen.
+    const LIMIT = 20000;
+    const ROOM = 22000;
     const text = pageText();
     const start = Math.max(0, Math.min(Number(args.start) || 0, text.length));
     const short = args.brief ? 4000 : LIMIT;
-    const elements = controls().slice(0, 500).map(describe);
+    const away = (element) => { const { top, bottom } = element.getBoundingClientRect(); return Math.max(0, top - innerHeight, -bottom); };
+    const all = controls().map((element, at) => ({ element, at, away: away(element) }));
+    const listed = [];
+    let used = 0;
+    for (const one of [...all].sort((a, b) => a.away - b.away || a.at - b.at)) {
+      one.item = describe(one.element);
+      used += JSON.stringify(one.item).length + 4;
+      if (used > ROOM) break;
+      listed.push(one);
+    }
+    const elements = listed.sort((a, b) => a.at - b.at).map(({ item }) => item);
     const scroller = document.scrollingElement || document.documentElement;
     return {
       pageTitle: document.title,
       text: text.slice(start, start + short), textStart: start, textLength: text.length,
       ...(start + short < text.length ? { more: args.brief ? 'Cut short: call browser_snapshot for all of it.' : `More text: call browser_snapshot with start ${start + short}.` } : {}),
+      ...(frames.length ? { otherFrames: frames.slice(0, 20).map(cut) } : {}),
+      ...(elements.length < all.length ? { moreElements: `Listed ${elements.length} of ${all.length}, the nearest to the screen. Click others by their text, or scroll to them and take a new snapshot.` } : {}),
       elements,
-      ...(frames.length ? { otherFrames: frames.slice(0, 20) } : {}),
       scroll: { top: Math.round(scroller.scrollTop), height: scroller.scrollHeight, view: innerHeight }
     };
   }

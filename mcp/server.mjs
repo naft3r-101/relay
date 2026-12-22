@@ -73,7 +73,7 @@ const TOOLS = [
   },
   {
     name: 'browser_snapshot',
-    description: `Read Relay's Browser or Reddit tab: its address, title, the whole page text (frames from the same site included) and a numbered list of what can be clicked or filled, each with a ref (e12) to use with browser_click, browser_type and browser_select. A very long link is cut and ends in …: click it by its ref. Refs last until the page changes. A password field shows only that it is one, never what it holds. A long page says where to start to read on. ${PAGE}`,
+    description: `Read Relay's Browser or Reddit tab: its address, title, the whole page text (frames from the same site included) and a numbered list of what can be clicked or filled, each with a ref (e12) to use with browser_click, browser_type and browser_select. A very long link is cut and ends in …: click it by its ref. Refs last until the page changes. A password field shows only that it is one, never what it holds. A long page says where to start to read on, and lists the controls nearest the screen. ${PAGE}`,
     inputSchema: { type: 'object', properties: { tab: WHERE, start: { type: 'integer', minimum: 0, description: 'Where to continue reading a long page, from the last snapshot\'s "more"' } }, additionalProperties: false },
     browser: true, readOnly: true,
     run: ({ tab, start }) => browser('snapshot', { tab, start })
@@ -163,11 +163,17 @@ const TOOLS = [
   }
 ];
 
+// One line for each thing on a page keeps a long list short.
+const written = (result) => {
+  if (!result.elements?.length) return JSON.stringify(result, null, 1);
+  const { elements, ...rest } = result;
+  return `${JSON.stringify(rest, null, 1).slice(0, -2)},\n "elements": [\n${elements.map((item) => `  ${JSON.stringify(item)}`).join(',\n')}\n ]\n}`;
+};
 const write = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
 
 async function answer({ id, method, params }) {
   if (method === 'initialize') {
-    return { protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'relay', version: '2.14.1' }, instructions: INSTRUCTIONS };
+    return { protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'relay', version: '2.14.2' }, instructions: INSTRUCTIONS };
   }
   if (method === 'ping') return {};
   if (method === 'tools/list') {
@@ -185,7 +191,7 @@ async function answer({ id, method, params }) {
         const { image, mimeType, ...about } = result;
         return { content: [{ type: 'image', data: image, mimeType }, { type: 'text', text: JSON.stringify(about, null, 1) }] };
       }
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 1) }] };
+      return { content: [{ type: 'text', text: written(result) }] };
     } catch (error) {
       return { content: [{ type: 'text', text: error.message }], isError: true };
     }

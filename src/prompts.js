@@ -13,13 +13,14 @@ const renderPrompt = (() => {
     send: 'M21 3 3 10l8 3 3 8 7-18Zm0 0L11 13',
     history: 'M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4M3.5 4v4.4h4.4M12 7.5V12l3.2 2',
     reset: 'M10 6H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h5m6-12 5 5-5 5m5-5H9',
+    'sign-in': 'M14 6h5a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5M10 8l5 5-5 5m5-5H3',
     replace: 'M8 7h13m-4-4 4 4-4 4M16 17H3m4 4-4-4 4-4',
     help: 'M10 13a5 5 0 0 0 7 .1l3-3A5 5 0 0 0 13 3l-2 2m3 6a5 5 0 0 0-7-.1l-3 3A5 5 0 0 0 11 21l2-2',
     media: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 1 1-6 0ZM5 11v1a7 7 0 1 0 14 0v-1m-7 8v3m-3 0h6',
     video: 'M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm12 4 6-4v12l-6-4',
     share: 'M4 4h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm4 17h8m-4-5v5'
   };
-  const labels = { sleep: 'Memory saver', reset: 'Account settings', history: 'Browser history', send: 'AI message', replace: 'AI connection', help: 'Linking help', media: 'App permissions', share: 'Screen sharing' };
+  const labels = { sleep: 'Memory saver', reset: 'Account settings', history: 'Browser history', send: 'AI message', 'sign-in': 'Signing in', replace: 'AI connection', help: 'Linking help', media: 'App permissions', share: 'Screen sharing' };
   let currentId, answering;
 
   // The screen-share picker: windows or screens as preview cards, one chosen, then Share.

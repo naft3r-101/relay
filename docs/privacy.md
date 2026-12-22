@@ -14,7 +14,7 @@ A profile has its own sign-ins, workspaces and preferences. Workspaces within th
 - Each profile can create a one-time recovery code under **Settings → Sessions** after entering its current PIN. Relay generates 128 random bits locally, displays the code once and saves only a profile-specific SHA-256 hash and retry information in `people.json`. Recovery attempts have their own delay. Relay sends no code to a recovery service.
 - Anyone with your recovery code can choose a new PIN. Store it separately in a password manager. Using or replacing the code or changing the PIN cancels that code. If you forget your PIN without a saved code, there’s no reset. [Recovery steps](guide.md#if-you-forget-your-pin)
 
-On Windows, the installed app normally uses your Chrome profile for Gmail and YouTube, which Relay can’t read. Reddit runs in a separate Chrome of Relay’s own, kept in `chrome-reddit` in your profile’s folder. Relay holds a private line into that one, a pipe no other program can use, and joins its page only when an assistant you allowed uses Reddit. Enabling PINs gives each Relay profile a separate Chrome folder. On Mac, Gmail and YouTube open in external Chrome windows outside the Relay lock.
+On Windows, the installed app normally uses your Chrome profile for Gmail and YouTube, which Relay can’t read. Reddit runs in a separate Chrome of Relay’s own, kept in `chrome-reddit` in your profile’s folder. Relay holds a private line into that one, a pipe no other program can use, and joins its page only when an assistant you allowed uses Reddit. While that line is connected, Chrome tells the sites in it that a program controls it. Relay doesn’t hide that. It disconnects the line, when you agree, so you can sign in with Google or Apple. Enabling PINs gives each Relay profile a separate Chrome folder. On Mac, Gmail and YouTube open in external Chrome windows outside the Relay lock.
 
 ## Storage locations
 
@@ -53,7 +53,7 @@ The [packaged app configuration](../package.json) enables cookie encryption and 
 
 The installed Windows app checks [Relay’s public GitHub Releases](https://github.com/naft3r-101/relay/releases) at startup and every six hours, including when running in the tray. When you return to Relay, it also checks if at least 15 minutes have passed since the last check and no update is pending. You can also check manually. GitHub receives normal network information such as the IP address. The updater stores a random identifier in `.updaterId` locally. Relay sends the same fixed staging header for everyone. Update requests do not include your chats, cookies from connected apps, PINs or AI connection tokens.
 
-Relay downloads an installer only after approval. It stores the file in the local updater cache, checks its SHA-512 against the published metadata and asks again before restarting. Versions 2.9.0 through 2.14.1 are unsigned. The integrity check relies on the security of the public GitHub repository and the release files.
+Relay downloads an installer only after approval. It stores the file in the local updater cache, checks its SHA-512 against the published metadata and asks again before restarting. Versions 2.9.0 through 2.14.2 are unsigned. The integrity check relies on the security of the public GitHub repository and the release files.
 
 ## Local integration
 

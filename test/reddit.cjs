@@ -16,6 +16,9 @@ const path = require('node:path');
 const dir = path.resolve(__dirname, '..');
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 let profile, app, page, server;
+// What each page the stand-ins served could tell about its Chrome, and when Google lets go.
+let seenBy = [];
+let googleDone = false;
 
 const REDDIT = (url, signedIn) => `<!doctype html><title>${url.pathname === '/' ? 'Reddit' : `Reddit ${url.pathname}`}</title><body style="font:15px sans-serif">
 <h1>Stand-in Reddit ${url.pathname}${url.search}</h1><p id="who">${signedIn ? 'Signed in' : 'Signed out'}</p>
@@ -31,9 +34,16 @@ customElements.define('post-card', class extends HTMLElement { connectedCallback
 } });
 document.getElementById('google').onclick = () => window.open('https://accounts.google.com/signin', 'google', 'width=480,height=600');
 document.getElementById('away').onclick = () => window.open('https://news.example/article');
+fetch('/seen?page=' + encodeURIComponent(location.pathname) + '&controlled=' + navigator.webdriver);
+// Nothing can click for the user in a Chrome that is disconnected, so the page starts the sign-in.
+if (!navigator.webdriver && !/login=google/.test(document.cookie)) document.getElementById('google').click();
 addEventListener('message', (e) => { if (e.origin === 'https://accounts.google.com') { document.cookie = 'login=google; path=/; max-age=86400; secure'; document.getElementById('who').textContent = 'Signed in'; } });
 </script>`;
-const GOOGLE = `<!doctype html><title>Sign in - Google Accounts</title><h1>Private Google page</h1><script>if (opener) { setTimeout(() => { opener.postMessage('ok', 'https://www.reddit.com'); close(); }, 900); }</script>`;
+const GOOGLE = `<!doctype html><title>Sign in - Google Accounts</title><h1>Private Google page</h1><script>
+fetch('/seen?page=google&controlled=' + navigator.webdriver);
+if (navigator.webdriver) document.body.append('Couldn’t sign you in. This browser or app may not be secure.');
+else { const timer = setInterval(async () => { if (await (await fetch('/done')).text() !== 'yes') return; clearInterval(timer); opener.postMessage('ok', 'https://www.reddit.com'); close(); }, 150); }
+</script>`;
 
 async function startServer() {
   const openssl = ['C:/Program Files/Git/usr/bin/openssl.exe', 'C:/Program Files/Git/mingw64/bin/openssl.exe'].find((file) => existsSync(file)) || 'openssl';
@@ -41,12 +51,14 @@ async function startServer() {
   execFileSync(openssl, ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=www.reddit.com'], { stdio: 'ignore', env: { ...process.env, MSYS_NO_PATHCONV: '1' } });
   server = https.createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
     const url = new URL(req.url, `https://${req.headers.host}`);
+    if (url.pathname === '/seen') { seenBy.push(`${url.searchParams.get('page')} ${url.searchParams.get('controlled') === 'true' ? 'controlled' : 'plain'}`); return res.end(); }
+    if (url.pathname === '/done') return res.end(googleDone ? 'yes' : 'no');
     res.setHeader('content-type', 'text/html; charset=utf-8');
     res.end(url.hostname === 'accounts.google.com' ? GOOGLE : REDDIT(url, /login=google/.test(req.headers.cookie || '')));
   });
   await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
   const at = `127.0.0.1:${server.address().port}`;
-  return JSON.stringify(['--ignore-certificate-errors', '--disable-gpu', `--host-resolver-rules=${['www.reddit.com', 'accounts.google.com', 'news.example'].map((host) => `MAP ${host}:443 ${at}`).join(',')}`]);
+  return JSON.stringify(['--ignore-certificate-errors', '--disable-gpu', '--disable-popup-blocking', `--host-resolver-rules=${['www.reddit.com', 'accounts.google.com', 'news.example'].map((host) => `MAP ${host}:443 ${at}`).join(',')}`]);
 }
 
 async function launch(chromeArgs) {
@@ -158,12 +170,52 @@ async function main() {
   await wait(700);
   assert.deepEqual(await app.evaluate(() => globalThis.openedOutside), ['https://news.example/article']);
 
-  // Google's own window signs the page in; an assistant never sees Google's page.
-  await tool('browser_click', { text: 'Continue with Google' });
-  result = await tool('browser_wait_for', { text: 'Signed in', seconds: 8 });
-  assert.equal(result.done, true, result.reason);
-  assert.doesNotMatch(JSON.stringify(result), /Private Google page/);
-  console.log('PASS r/ addresses, search, back, links to other sites in the user’s browser, and Google’s sign-in window');
+  console.log('PASS r/ addresses, search, back, and links to other sites in the user’s browser');
+
+  // Google refuses a Chrome that a program controls. Relay offers to reopen Reddit disconnected.
+  const heard = async (what) => { for (let i = 0; i < 100; i += 1) { if (seenBy.includes(what)) return; await wait(100); } throw new Error(`${what}: ${seenBy}`); };
+  const signIn = async (answer) => {
+    seenBy = [];
+    await tool('browser_click', { text: 'Continue with Google' });
+    await page.waitForSelector('#relay-dialog[open]', { timeout: 10000 });
+    assert.equal(await page.textContent('#dialog-title'), 'Reopen Reddit to sign in?');
+    await page.click(`#dialog-${answer}`);
+  };
+  await signIn('cancel');
+  await wait(500);
+  assert.match((await tool('browser_snapshot')).text, /Signed out/);
+  assert.ok(!seenBy.some((page) => page.endsWith('plain')), seenBy.join());
+  await signIn('accept');
+  await heard('/r/next/ plain');
+  await heard('google plain');
+  await wait(700);
+  // Meanwhile an assistant is kept out, and can't take the sign-in away.
+  result = await tool('browser_snapshot');
+  assert.match(result.error || result.reason, /signing in to Reddit/); assert.doesNotMatch(JSON.stringify(result), /Private Google page/);
+  assert.ok(!seenBy.slice(seenBy.indexOf('/r/next/ plain')).some((page) => page.endsWith('controlled')), seenBy.join());
+  googleDone = true;
+  await wait(1500);
+  // Then it connects again, signed in.
+  result = await tool('browser_snapshot');
+  assert.match(result.text || JSON.stringify(result), /Signed in/);
+  await heard('/ controlled');
+  // Or once the user is back on the tab a while after leaving it.
+  await signIn('accept');
+  await heard('/ plain');
+  seenBy = [];
+  await page.evaluate(() => window.duo.switchAccount('reddit'));
+  await page.evaluate(() => window.duo.switchAccount('personal'));
+  await page.evaluate(() => window.duo.switchAccount('reddit'));
+  await wait(1200);
+  assert.deepEqual(seenBy, []);
+  await page.evaluate(() => window.duo.switchAccount('personal'));
+  await app.evaluate(() => { const now = Date.now; globalThis.realNow = now; Date.now = () => now() + 6 * 60000; });
+  await page.evaluate(() => window.duo.switchAccount('reddit'));
+  await heard('/ controlled');
+  await app.evaluate(() => { Date.now = globalThis.realNow; });
+  await waitForApp(page, async () => (await window.duo.getState()).accounts.find((a) => a.id === 'reddit').ready);
+  await page.evaluate(() => window.duo.switchAccount('personal'));
+  console.log('PASS signing in with Google while disconnected, no assistant meanwhile, and connected again after');
 
   // On screen it fills Relay's card, and still answers; away again it leaves nothing behind.
   await page.evaluate(() => window.duo.switchAccount('reddit'));

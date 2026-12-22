@@ -697,8 +697,12 @@ function switchAccount(id) {
   }
   const direction = Math.sign(order.indexOf(id) - order.indexOf(activeId));
   const fromSettings = editing;
+  if (accounts.get(activeId) && activeId !== id) accounts.get(activeId).leftAt = Date.now();
   workspace.activeId = activeId = id;
-  wake(accounts.get(id));
+  const next = accounts.get(id);
+  wake(next);
+  if (next.apart && next.ready && !next.dock.others && next.leftAt && Date.now() - next.leftAt > APART_REST) void openDock(next, { url: next.url });
+  next.leftAt = 0;
   editing = false;
   layoutViews();
   if (direction || fromSettings) revealSite(direction);
@@ -721,10 +725,11 @@ function registerAccount(definition) {
     if (!ownDocks) {
       ownDocks = createDocks({ win, radius: CARD_RADIUS, folder: path.join(people.folder, 'chrome-reddit'), line: true,
         extra: app.isPackaged ? [] : JSON.parse(process.env.DUO_TEST_CHROME || '[]') });
-      // Links to other sites open in the user's browser, as from any tab; sign-in windows stay.
+      // Links to other sites open in the user's browser, as from any tab.
       ownDocks.onWindow((url) => {
-        if (isAccountURL(definition, url) || isSignInURL(url)) return false;
-        openExternal(url);
+        if (isAccountURL(definition, url)) return false;
+        if (isSignInURL(url)) void signInApart(accounts.get(definition.id));
+        else openExternal(url);
         return true;
       });
     }
@@ -775,11 +780,31 @@ function sleep(account) {
   closeView(account);
 }
 
-async function openDock(account) {
+// Google refuses to sign in to a Chrome that a program is connected to, which is how an assistant
+// reaches this one. So the user signs in with it disconnected (`apart`). It connects again when an
+// assistant needs it, or when the user comes back to the tab a while after leaving it.
+const APART_REST = 5 * 60000;
+async function signInApart(account) {
+  if (!account || account.apart) return;
+  const url = await account.chrome.url().catch(() => account.url);
+  const reopen = await ask({
+    kind: 'sign-in', title: `Reopen ${account.title} to sign in?`, accept: `Reopen ${account.title}`,
+    detail: `Google and Apple can refuse a sign-in while ${account.title} is connected for AI assistants. Relay reopens it without that connection. Then choose how to sign in again.\n\nAnything you’re writing there is lost. It reconnects by itself when an assistant needs it.`
+  });
+  if (reopen && accounts.get(account.id) === account && account.ready) await openDock(account, { url, apart: true });
+}
+
+// `again` starts Chrome over at its address, apart or connected.
+async function openDock(account, again) {
   account.error = '';
+  account.apart = !!again?.apart;
+  if (again) {
+    account.chrome.leave();
+    Object.assign(account, { ready: false, loading: true });
+  }
   layoutViews();
   publish();
-  const opened = await account.dock.open(cardBounds()).catch((error) => { console.error(error); return false; });
+  const opened = await (again ? account.dock.reopen(cardBounds(), again) : account.dock.open(cardBounds())).catch((error) => { console.error(error); return false; });
   if (!win || win.isDestroyed() || accounts.get(account.id) !== account) return;
   if (account.asleep) {
     // Taken off the bar while Chrome was starting.
@@ -800,7 +825,7 @@ async function openDock(account) {
 function dockChanged(account, change) {
   if (accounts.get(account.id) !== account) return;
   if (change === 'closed' && !account.asleep) {
-    Object.assign(account, { asleep: true, ready: false, loading: false, error: `${account.title} was closed. Open it again to carry on.` });
+    Object.assign(account, { asleep: true, ready: false, loading: false, apart: false, error: `${account.title} was closed. Open it again to carry on.` });
     layoutViews();
   }
   // Going from one to the other, the new one can report its focus before the old one's blur.
@@ -1644,7 +1669,7 @@ function aiTabs() {
     .map(({ id, label, title, ready, error, unread }) => ({ id, label, title, ready, error, unread, active: id === activeId }));
 }
 
-const notLoaded = (account) => account.docked && !account.driven ? `${account.title} runs in Chrome, where Relay can’t read it.` : account.error || (account.external ? `${account.title} opens in Chrome, outside Relay.` : !onVisibleBar(account.id) ? 'This app isn’t currently on the bar.' : account.asleep ? 'Open this tab in Relay to load it.' : 'This tab hasn’t finished loading.');
+const notLoaded = (account) => account.apart ? `The user is signing in to ${account.title}, so it is disconnected for now. Ask them to finish and close any sign-in window, then try again.` : account.docked && !account.driven ? `${account.title} runs in Chrome, where Relay can’t read it.` : account.error || (account.external ? `${account.title} opens in Chrome, outside Relay.` : !onVisibleBar(account.id) ? 'This app isn’t currently on the bar.' : account.asleep ? 'Open this tab in Relay to load it.' : 'This tab hasn’t finished loading.');
 
 // The tab's page, if it is loaded and still on its own site.
 function aiContents(account) {
@@ -1666,6 +1691,10 @@ async function openForAI(account, check) {
     }
     return !!page();
   };
+  if (account.apart) {
+    if (!allowsAI(account.id, 'open') || account.dock.others || !win.isVisible()) return false;
+    if (account.ready) void openDock(account, { url: account.url });
+  }
   if (!allowsAI(account.id, 'open')) return !account.asleep && loaded();
   if (account.asleep) {
     // Chrome would open over whatever is on screen while Relay is in the tray.
@@ -1853,7 +1882,7 @@ async function typeIntoField(page, target, text, check) {
 
 // The page the browser_ tools drive in a tab, or null when it isn't loaded.
 function aiPage(account) {
-  if (account.driven) return account.ready && !account.asleep ? account.chrome : null;
+  if (account.driven) return account.ready && !account.asleep && !account.apart ? account.chrome : null;
   const contents = aiContents(account);
   return contents && relayPage({ contents, view: account.view, world: AI_WORLD, draw: drawFor });
 }

@@ -20,6 +20,9 @@ const page = (url) => `<!doctype html><html lang="en"><head><title>${url.hostnam
 <a href="https://example.org/ad?za=${'x'.repeat(2000)}">Sponsored</a>
 </body></html>`;
 
+// Longer than an assistant can take in at once.
+const LONG = `<!doctype html><title>Long page</title><style>div { height: 30px; }</style>${Array.from({ length: 700 }, (_, at) => `<div><a href="https://example.org/item/${at}">Item ${at}</a> ${'word '.repeat(16)}</div>`).join('')}`;
+
 // A dashboard to drive with the browser tools: tabs and a slider that answer only a real mouse,
 // a clickable box that isn't a button, a dropdown, a hover menu, a covered button, a late load,
 // a same-site frame, a form with a password, and a page long enough to scroll.
@@ -95,7 +98,7 @@ app.whenReady().then(() => {
         if (!isAccountURL(account, request.url)) return new Response('', { status: 403 });
         const url = new URL(request.url);
         if (url.hostname === 'down.example') return Response.error(); // A site that no longer answers.
-        const html = account.anySite ? (url.hostname === 'example.org' && url.pathname === '/app' ? APP : url.hostname === 'example.org' && url.pathname === '/frame' ? FRAME : page(url))
+        const html = account.anySite ? (url.hostname === 'example.org' && url.pathname === '/app' ? APP : url.hostname === 'example.org' && url.pathname === '/frame' ? FRAME : url.pathname === '/long' ? LONG : page(url))
           : `<!doctype html><html lang="en"><head><title>${account.title} fixture</title></head><body>Offline test</body></html>`;
         return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } });
       });
