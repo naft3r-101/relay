@@ -17,6 +17,7 @@ const page = (url) => `<!doctype html><html lang="en"><head><title>${url.hostnam
 <label>Shown password <input type="text" name="password2" value="shown-secret"></label>
 <button type="button">Sign in</button></form>
 <a href="https://example.org/bought">Buy now</a>
+<a href="https://example.org/ad?za=${'x'.repeat(2000)}">Sponsored</a>
 </body></html>`;
 
 // A dashboard to drive with the browser tools: tabs and a slider that answer only a real mouse,

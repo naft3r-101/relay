@@ -210,6 +210,13 @@ function mcp(profile, name, input = {}) {
     result = await tool('browser_navigate', { url: 'forward' });
     assert.equal(result.url, 'https://example.org/second');
     result = await tool('browser_navigate', { url: 'reload' });
+    // An ad's endless link is cut in the list; clicking it still opens all of it.
+    const links = result.elements.filter((item) => item.href);
+    assert.equal(links.find((item) => item.name === 'Next page').href, 'https://example.org/next');
+    const ad = links.find((item) => item.name === 'Sponsored');
+    assert.match(ad.href, /^https:\/\/example\.org\/ad\?za=x+…$/); assert.ok(ad.href.length < 200, `${ad.href.length} characters`);
+    assert.equal((await tool('browser_click', { ref: ad.ref })).url, `https://example.org/ad?za=${'x'.repeat(2000)}`);
+    result = await tool('browser_navigate', { url: 'back' });
     assert.equal(result.url, 'https://example.org/second');
     assert.match((await tool('browser_navigate', { url: 'file:///C:/Windows/win.ini' })).url, /^https:\/\/www\.google\.com\/search/);
     await waitForApp(page, async () => (await window.duo.getState()).browse?.address?.startsWith('https://www.google.com/search'));

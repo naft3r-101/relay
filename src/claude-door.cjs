@@ -525,7 +525,8 @@ function browserInPage(command, args = {}) {
     const item = { ref: refOf(element), role: roleOf(element), name: nameOf(element) };
     if (isPassword(element)) return { ...item, password: true };
     if (element.disabled) item.disabled = true;
-    if (element.matches('a[href]') && /^https?:/i.test(element.href)) item.href = element.href;
+    // Ads carry links of thousands of characters, which only fill an assistant's reading space.
+    if (element.matches('a[href]') && /^https?:/i.test(element.href)) item.href = element.href.length > 300 ? element.href.slice(0, 100) + '…' : element.href;
     if (element.type === 'checkbox' || element.type === 'radio') item.checked = element.checked;
     else if (element.getAttribute('aria-checked')) item.checked = element.getAttribute('aria-checked') === 'true';
     if (element.getAttribute('aria-selected') === 'true') item.selected = true;
