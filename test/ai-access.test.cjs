@@ -31,7 +31,7 @@ test('app selection and read-only restrictions apply to every operation', () => 
   assert.equal(allows(state, 'business', 'open'), true);
   assert.deepEqual(change(state, 'all', false).apps, []);
   assert.equal(change(state, 'all', true).apps.length, apps.length);
-  for (const id of ['gmail', 'youtube', 'unknown', ...(process.platform === 'win32' ? ['reddit'] : [])]) {
+  for (const id of ['gmail', 'youtube', 'unknown']) {
     assert.equal(allows({ ...state, apps: [id] }, id, 'read'), false);
     assert.throws(() => change(state, 'app', id));
   }

@@ -44,9 +44,18 @@ body { font: 14px sans-serif; margin: 0; padding: 12px; }
 <button id="later">Load later</button><p id="later-out"></p>
 <div id="covered-wrap"><button id="covered">Covered button</button><div id="cover"></div></div><p id="covered-out"></p>
 <form id="signup"><label>Name <input name="name"></label><label>Email <input name="email" value="me@example.org"></label><label>Password <input type="password" name="pw" value="hunter2-secret"></label></form>
+<vote-card><span slot="title">Slotted title</span></vote-card>
 <iframe src="https://example.org/frame" title="Sample frame" width="300" height="80"></iframe>
 <div id="tall"></div><p id="bottom">Bottom of the page</p><p id="more"></p>
 <script>
+// A web component, as Reddit's buttons and comment boxes are.
+customElements.define('vote-card', class extends HTMLElement {
+  connectedCallback() {
+    const root = this.attachShadow({ mode: 'open' });
+    root.innerHTML = '<div><button id="up"><slot name="title"></slot> upvote</button><textarea aria-label="Comment"></textarea><input type="password" aria-label="Card secret" value="card-hunter2"><p id="score">Score 1</p></div>';
+    root.getElementById('up').addEventListener('pointerdown', (event) => { if (event.isTrusted) root.getElementById('score').textContent = 'Score 2'; });
+  }
+});
 const $ = (id) => document.getElementById(id);
 for (const [tab, panel] of [['tab-overview', 'panel-overview'], ['tab-transactions', 'panel-transactions']]) {
   $(tab).addEventListener('pointerdown', (event) => {
@@ -73,6 +82,9 @@ addEventListener('scroll', () => { if (scrollY + innerHeight > document.body.scr
 </script></body></html>`;
 const FRAME = `<!doctype html><html lang="en"><head><title>Frame</title></head><body><button id="frame-button">Frame button</button><p id="frame-out"></p>
 <script>document.getElementById('frame-button').addEventListener('click', (event) => { document.getElementById('frame-out').textContent = event.isTrusted ? 'Frame clicked' : 'Frame clicked from script'; });</script></body></html>`;
+
+// A test copy that can't start says so in its output, never in a box on the user's screen.
+require('electron').dialog.showErrorBox = (title, text) => { console.error(title, text); app.exit(1); };
 
 app.whenReady().then(() => {
   for (const account of ACCOUNTS) {

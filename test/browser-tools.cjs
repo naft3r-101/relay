@@ -134,6 +134,18 @@ function mcp(profile, name, input = {}) {
     result = await tool('browser_click', { text: 'Nothing like this' });
     assert.equal(result.done, false);
     assert.ok(result.visible.includes('Open report'));
+    // Inside a web component: its text, its button with the page's own words in it, and its fields.
+    result = await tool('browser_click', { text: 'Slotted title upvote' });
+    assert.match(result.text, /Score 2/);
+    assert.equal(result.note, undefined);
+    snap = await tool('browser_snapshot');
+    assert.match(snap.text, /Slotted title upvote/);
+    assert.equal(el('Card secret').password, true);
+    assert.doesNotMatch(JSON.stringify(snap), /hunter2/);
+    assert.match((await tool('browser_type', { field: 'Card secret', text: 'guess' })).reason, /never types into a password field/);
+    [result] = await Promise.all([tool('browser_type', { field: 'Comment', text: 'Nice one', submit: false }), answer('Type in Comment on Browser?', 'Nice one', 'Type')]);
+    assert.equal(result.done, true, result.reason);
+    assert.equal(await site('document.querySelector("vote-card").shadowRoot.querySelector("textarea").value'), 'Nice one');
     // At a point, in the screenshot's pixels.
     await site('document.getElementById("report").textContent = ""');
     const box = await site('(() => { const r = document.getElementById("report-link").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()');

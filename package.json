@@ -1,6 +1,6 @@
 {
   "name": "relay",
-  "version": "2.13.0",
+  "version": "2.14.0",
   "description": "Personal and Business WhatsApp, Messenger, Instagram, LinkedIn, Telegram, Discord, YouTube, Twitch, Kick, Reddit, Gmail, Yahoo Mail, Outlook, Amazon and a web browser together in one desktop window.",
   "main": "src/main.cjs",
   "private": true,
@@ -22,6 +22,7 @@
     "test:amazon": "node test/amazon.cjs",
     "test:browser": "node test/browser.cjs && node test/browser-tools.cjs && node test/history.cjs",
     "test:smoke": "node test/smoke.cjs",
+    "test:reddit": "node test/reddit.cjs",
     "test:chrome": "node test/chrome-dock.cjs",
     "test:themes": "node test/themes.cjs",
     "test:persistence": "node test/persistence.cjs",

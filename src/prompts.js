@@ -143,7 +143,7 @@ const renderPrompt = (() => {
   function helpTopics(shared) {
     const chrome = apple ? 'Gmail and YouTube open in separate Chrome windows using your Chrome sign-in.'
       : shared ? 'Gmail, YouTube and Reddit use a separate Chrome profile for each person. Sign in the first time you open them.'
-        : 'Gmail, YouTube and Reddit use your Chrome sign-in inside Relay.';
+        : 'Gmail and YouTube use your Chrome sign-in inside Relay. Reddit runs in a Chrome of Relay’s own: sign in there once, with Google if you like.';
     const topics = [
       ['WhatsApp and WhatsApp Business', 'Choose Personal in Relay. On your phone, open WhatsApp → Settings (or ⋮) → Linked devices → Link a device. Scan the QR code on your computer. For Business, repeat with WhatsApp Business.'],
       ['Messenger, Instagram and LinkedIn', 'Use your Facebook or Instagram account for Messenger and Instagram. Sign in to LinkedIn with your LinkedIn email and password.'],

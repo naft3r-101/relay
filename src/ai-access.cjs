@@ -4,7 +4,7 @@ const { ACCOUNTS } = require('./policy.cjs');
 
 // Only tabs that have a corresponding tool in mcp/server.mjs can be exposed.
 const supported = ['personal', 'business', 'messenger', 'instagram', 'linkedin', 'telegram', 'discord', 'twitch', 'kick', 'reddit', 'yahoo', 'outlook', 'amazon', 'browser'];
-const apps = ACCOUNTS.filter(a => supported.includes(a.id) && !a.external && !a.docked)
+const apps = ACCOUNTS.filter(a => supported.includes(a.id) && !a.external && (!a.docked || a.driven))
   .map(({ id, title }) => ({ id, title }));
 const ids = apps.map(a => a.id);
 const modes = ['off', 'read', 'full'];

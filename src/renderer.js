@@ -16,7 +16,7 @@ const tips = {
   stream: ['Sign in if you like.', 'Streams play right away. Use your username and password here: the Google, Apple and Amazon buttons can’t sign this tab in.'],
   reddit: window.duo.platform === 'darwin'
     ? ['Sign in if you like.', 'Reddit works right away. To sign in, use your Reddit username or email and password: the Google and Apple buttons can’t sign this tab in.']
-    : ['The same login as Chrome.', 'Reddit runs in your own Chrome here, so you’re signed in if you are there. Continue with Google works too.'],
+    : ['Sign in once.', 'Reddit runs in a Chrome of Relay’s own, apart from yours. Continue with Google works, and you stay signed in.'],
   youtube: ['The same login as Chrome.', 'YouTube runs in your own Chrome here, so you’re signed in if you are there.'],
   gmail: ['The same login as Chrome.', 'Gmail runs in your own Chrome here, so you’re signed in if you are there.'],
   yahoo: ['Sign in once.', 'Press Sign in, then use your Yahoo email and password. Sign in with Google can’t sign this tab in.'],

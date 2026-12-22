@@ -408,7 +408,8 @@ function fieldInPage(action, name) {
 // the refs (e1, e2…) stay with their elements until the page changes, kept in this world's own
 // global. 'locate' scrolls a target into view and gives the point to click, 'press' clicks it
 // from script when something covers it, 'field' finds (and with focus, enters) a field, 'text'
-// reads the focused field, 'select' picks a dropdown option, 'read' gives the page text alone. Same-site frames are included.
+// reads the focused field, 'select' picks a dropdown option, 'read' gives the page text alone.
+// Same-site frames are included, and so is what web components draw inside themselves (Reddit).
 // A password field (by type, autocomplete, or a name or id that says password) is never read,
 // entered or typed into.
 function browserInPage(command, args = {}) {
@@ -421,11 +422,43 @@ function browserInPage(command, args = {}) {
     const style = element.ownerDocument.defaultView.getComputedStyle(element);
     return style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity) !== 0;
   };
+  // The page as it is drawn: a web component's own parts, with what the page put in its slots.
+  let components = false;
+  const nodesOf = (node) => {
+    if (node.shadowRoot) { components = true; return [...node.shadowRoot.childNodes]; }
+    const slotted = node.tagName === 'SLOT' ? node.assignedNodes() : [];
+    return slotted.length ? slotted : [...node.childNodes];
+  };
+  const partsOf = (element) => nodesOf(element).filter((node) => node.nodeType === Node.ELEMENT_NODE);
+  const outer = (element) => element.assignedSlot || element.parentElement || element.getRootNode().host || null;
+  const inside = (element, wanted) => { for (let at = element; at; at = outer(at)) if (at === wanted) return true; return false; };
+  const deepest = (root, pick) => { let at = pick(root); while (at?.shadowRoot) { const next = pick(at.shadowRoot); if (!next || next === at) break; at = next; } return at; };
+  const drawnText = (root) => {
+    let text = '';
+    const add = (node) => {
+      if (node.nodeType === Node.TEXT_NODE) { text += node.nodeValue.replace(/\s+/g, ' '); return; }
+      if (node.nodeType !== Node.ELEMENT_NODE || ['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'svg'].includes(node.tagName)) return;
+      if (node.tagName === 'BR') { text += '\n'; return; }
+      const style = node.ownerDocument.defaultView.getComputedStyle(node);
+      if (style.display === 'none' || style.visibility === 'hidden') return;
+      const block = !style.display.startsWith('inline') && style.display !== 'contents';
+      if (block) text += '\n';
+      for (const child of nodesOf(node)) add(child);
+      if (block) text += '\n';
+    };
+    if (root) add(root);
+    return text.replace(/ *\n */g, '\n').replace(/ {2,}/g, ' ');
+  };
   const docs = [];
   const frames = [];
+  const framesIn = (element, found = []) => {
+    if (element.tagName === 'IFRAME' || element.tagName === 'FRAME') found.push(element);
+    for (const part of partsOf(element)) framesIn(part, found);
+    return found;
+  };
   const walk = (doc) => {
     docs.push(doc);
-    for (const frame of doc.querySelectorAll('iframe, frame')) {
+    for (const frame of framesIn(doc.documentElement)) {
       let inner = null;
       try { inner = frame.contentDocument; } catch { inner = null; }
       if (inner?.body) walk(inner);
@@ -433,7 +466,9 @@ function browserInPage(command, args = {}) {
     }
   };
   walk(document);
-  const textOf = (element) => line(element.innerText || element.textContent, 120);
+  // innerText leaves out what components draw, and the page's own words in their slots.
+  const wordsOf = (element) => (components && (element.shadowRoot || element.getRootNode() !== element.ownerDocument || [...element.querySelectorAll('*')].some((part) => part.shadowRoot)) ? drawnText(element) : element.innerText);
+  const textOf = (element) => line(wordsOf(element) || element.textContent, 120);
   // A label's own words, without the options or values of the controls inside it.
   const labelText = (label) => {
     const copy = label.cloneNode(true);
@@ -441,8 +476,8 @@ function browserInPage(command, args = {}) {
     return line(copy.textContent, 120);
   };
   const nameOf = (element) => {
-    const doc = element.ownerDocument;
-    const byIds = (ids) => String(ids || '').split(/\s+/).map((id) => doc.getElementById(id)?.innerText || '').join(' ');
+    const root = element.getRootNode();
+    const byIds = (ids) => String(ids || '').split(/\s+/).map((id) => root.getElementById?.(id)?.innerText || '').join(' ');
     const own = element.matches('input, textarea, select') ? '' : textOf(element);
     return [element.getAttribute('aria-label'), byIds(element.getAttribute('aria-labelledby')), element.labels?.[0] && labelText(element.labels[0]),
       own, element.matches('input[type="submit"], input[type="button"]') ? element.value : '', element.placeholder, element.title,
@@ -466,23 +501,18 @@ function browserInPage(command, args = {}) {
   // that sites draw as buttons without saying so.
   const controls = () => {
     const found = [];
-    const seen = new Set();
-    for (const doc of docs) {
-      const mine = [];
-      for (const element of doc.querySelectorAll(CONTROLS)) {
-        if (!seen.has(element) && shown(element)) { seen.add(element); mine.push(element); }
+    const visit = (element, within, pointed) => {
+      const control = element.matches(CONTROLS);
+      let points = false;
+      if (control) {
+        if (shown(element)) found.push(element);
+      } else if (!within) {
+        points = element.ownerDocument.defaultView.getComputedStyle(element).cursor === 'pointer';
+        if (points && !pointed && shown(element) && nameOf(element) && textOf(element).length <= 100) found.push(element);
       }
-      for (const element of doc.body ? doc.body.querySelectorAll('*') : []) {
-        if (seen.has(element) || element.closest(CONTROLS)) continue;
-        const style = doc.defaultView.getComputedStyle(element);
-        if (style.cursor !== 'pointer' || doc.defaultView.getComputedStyle(element.parentElement || element).cursor === 'pointer') continue;
-        if (!shown(element) || !nameOf(element) || textOf(element).length > 100) continue;
-        seen.add(element);
-        mine.push(element);
-      }
-      mine.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
-      found.push(...mine);
-    }
+      for (const part of partsOf(element)) visit(part, within || control, points);
+    };
+    for (const doc of docs) if (doc.body) visit(doc.body, false, false);
     return found;
   };
   const refOf = (element) => {
@@ -517,19 +547,18 @@ function browserInPage(command, args = {}) {
     const wanted = line(text || field, 500).toLowerCase();
     if (!wanted) return { error: 'Give a ref from browser_snapshot, or the text or label to look for.' };
     const pool = controls().filter((element) => (field ? editable(element) || element.tagName === 'SELECT' || isPassword(element) : true));
-    const names = (element) => [nameOf(element), ...String(element.innerText || '').split('\n')].map((name) => line(name, 500).toLowerCase()).filter(Boolean);
+    const names = (element) => [nameOf(element), ...String(wordsOf(element) || '').split('\n')].map((name) => line(name, 500).toLowerCase()).filter(Boolean);
     const exact = pool.filter((element) => names(element).includes(wanted));
     const loose = exact.length ? exact : pool.filter((element) => names(element).some((name) => name.includes(wanted)));
     const element = loose.sort((a, b) => String(a.innerText || '').length - String(b.innerText || '').length)[0];
     if (!element) return { error: field ? 'No field by that name on the page shown now.' : 'Nothing on the page shown now has that text or label.', visible: [...new Set(pool.map(nameOf).filter(Boolean))].slice(0, 60) };
     return { element };
   };
-  const pageText = () => docs.map((doc, index) => (index ? `\n[frame ${doc.location.href}]\n` : '') + String(doc.body?.innerText || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()).join('\n');
+  const pageText = () => docs.map((doc, index) => (index ? `\n[frame ${doc.location.href}]\n` : '') + String((components ? drawnText(doc.body) : doc.body?.innerText) || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()).join('\n');
   if (command === 'read') return { text: pageText() };
   if (command === 'snapshot') {
     const LIMIT = 100000;
-    const pages = docs.map((doc, index) => (index ? `\n[frame ${doc.location.href}]\n` : '') + String(doc.body?.innerText || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim());
-    const text = pages.join('\n');
+    const text = pageText();
     const start = Math.max(0, Math.min(Number(args.start) || 0, text.length));
     const short = args.brief ? 4000 : LIMIT;
     const elements = controls().slice(0, 500).map(describe);
@@ -548,14 +577,15 @@ function browserInPage(command, args = {}) {
     if (error) return { ok: false, reason: error, ...(visible ? { visible } : {}) };
     const name = nameOf(element) || args.text || args.ref;
     if (command === 'press') { element.click(); return { ok: true, name }; }
-    const link = element.closest('a[href]');
+    let link = element;
+    while (link && !link.matches('a[href]')) link = outer(link);
     if (link && /^https?:/i.test(link.href) && ['_blank', '_new'].includes(link.target)) return { ok: true, name, href: link.href };
     if (!args.noScroll) element.scrollIntoView({ block: 'center', inline: 'center' });
     const box = element.getBoundingClientRect();
     const view = element.ownerDocument.defaultView;
     const localX = Math.min(Math.max(box.left + box.width / 2, 1), view.innerWidth - 1);
     const localY = Math.min(Math.max(box.top + box.height / 2, 1), view.innerHeight - 1);
-    const hit = element.ownerDocument.elementFromPoint(localX, localY);
+    const hit = deepest(element.ownerDocument, (root) => root.elementFromPoint(localX, localY));
     let x = localX;
     let y = localY;
     for (let current = view; current.frameElement; current = current.parent) {
@@ -563,7 +593,7 @@ function browserInPage(command, args = {}) {
       x += frame.left + current.frameElement.clientLeft;
       y += frame.top + current.frameElement.clientTop;
     }
-    return { ok: true, name, x, y, hit: !!hit && (hit === element || element.contains(hit) || (hit.contains(element) && hit.tagName === 'LABEL')) };
+    return { ok: true, name, x, y, hit: !!hit && (inside(hit, element) || (hit.tagName === 'LABEL' && inside(element, hit))) };
   }
   if (command === 'field') {
     const { element, error, visible } = find({ ...args, field: args.field || undefined });
@@ -574,13 +604,13 @@ function browserInPage(command, args = {}) {
     if (!args.focus) return { ok: true, name };
     element.scrollIntoView({ block: 'center' });
     element.focus();
-    const active = element.ownerDocument.activeElement;
-    return { ok: active === element || element.contains(active), name };
+    const active = deepest(element.ownerDocument, (root) => root.activeElement);
+    return { ok: !!active && inside(active, element), name };
   }
   if (command === 'text') {
-    let element = document.activeElement;
+    let element = deepest(document, (root) => root.activeElement);
     while (element?.tagName === 'IFRAME' || element?.tagName === 'FRAME') {
-      try { element = element.contentDocument?.activeElement; } catch { element = null; }
+      try { element = deepest(element.contentDocument, (root) => root.activeElement); } catch { element = null; }
     }
     if (!element || !editable(element) || isPassword(element)) return { ok: false };
     return { ok: true, text: String(element.value ?? element.innerText ?? '').trim() };

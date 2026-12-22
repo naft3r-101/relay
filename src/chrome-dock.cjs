@@ -10,20 +10,66 @@ const { screen, utilityProcess } = require('electron');
 
 // Where the user's own Chrome keeps its profiles.
 const CHROME_FOLDER = path.join(process.env.LOCALAPPDATA || '', 'Google', 'Chrome', 'User Data');
-const FINISH_PATIENCE = 2000;
+const FINISH_PATIENCE = 4000;
 
-// `radius` rounds the corners like Relay's other sites.
-function createDocks({ win, folder = CHROME_FOLDER, radius }) {
+// The private line into Relay's own Chrome, in Chrome's DevTools protocol. It only follows which
+// windows are open, until an assistant uses a page (ai-pages.cjs).
+const ANSWER_PATIENCE = 20000;
+function createLine(send) {
+  let last = 0;
+  const waiting = new Map();
+  const judged = new Set(); // Windows already kept or closed, by their first address.
+  const self = {
+    opened: null,
+    ask(method, params = {}, sessionId) {
+      return new Promise((resolve, reject) => {
+        const id = ++last;
+        const timer = setTimeout(() => { waiting.delete(id); reject(new Error(`${method} got no answer.`)); }, ANSWER_PATIENCE);
+        waiting.set(id, { resolve, reject, timer });
+        send(JSON.stringify({ id, method, params, sessionId }));
+      });
+    },
+    hear({ text, ready, gone }) {
+      if (ready) { judged.clear(); self.ask('Target.setDiscoverTargets', { discover: true }).catch(() => {}); return; }
+      if (gone) {
+        for (const { reject, timer } of waiting.values()) { clearTimeout(timer); reject(new Error('Chrome is closed.')); }
+        waiting.clear();
+        return;
+      }
+      const { id, result, error, method, params } = JSON.parse(text);
+      if (id) {
+        const call = waiting.get(id);
+        waiting.delete(id);
+        clearTimeout(call?.timer);
+        if (error) call?.reject(new Error(error.message));
+        else call?.resolve(result);
+        return;
+      }
+      if (method !== 'Target.targetCreated' && method !== 'Target.targetInfoChanged') return;
+      const { targetId, type, url, openerId } = params.targetInfo;
+      if (type !== 'page' || !openerId || !/^https?:/.test(url) || judged.has(targetId)) return;
+      judged.add(targetId);
+      if (self.opened?.(url)) self.ask('Target.closeTarget', { targetId }).catch(() => {});
+    }
+  };
+  return self;
+}
+
+// `radius` rounds the corners like Relay's other sites. With `line`, `folder` is a Chrome of
+// Relay's own, which an assistant can use: see createLine. `extra` is for tests.
+function createDocks({ win, folder = CHROME_FOLDER, radius, line: wantsLine = false, extra = [] }) {
   const docks = new Map();
   let helper;
   let finished;
+  const line = wantsLine ? createLine((text) => helper?.postMessage({ act: 'line', text })) : null;
 
   function start() {
-    const options = { owner: Number(win.getNativeWindowHandle().readBigUInt64LE()), folder, ownFolder: folder !== CHROME_FOLDER, radius };
+    const options = { owner: Number(win.getNativeWindowHandle().readBigUInt64LE()), folder, ownFolder: folder !== CHROME_FOLDER, radius, line: wantsLine, extra };
     const started = utilityProcess.fork(path.join(__dirname, 'chrome-dock-helper.cjs'), [JSON.stringify(options)], { serviceName: 'Relay Chrome windows' });
-    started.on('message', ({ id, ...message }) => docks.get(id)?.(message));
+    started.on('message', ({ id, ...message }) => (id === 'line' ? line.hear(message) : docks.get(id)?.(message)));
     started.on('exit', () => {
       if (helper === started) helper = null;
+      line?.hear({ gone: true });
       if (!finished) for (const hear of docks.values()) hear({ change: 'lost' });
     });
     helper = started;
@@ -36,6 +82,9 @@ function createDocks({ win, folder = CHROME_FOLDER, radius }) {
   };
 
   return {
+    // Calls into Relay's own Chrome, and who hears of the windows its sites open.
+    ask: line?.ask,
+    onWindow(hear) { line.opened = hear; },
     // `changed` hears 'focus', 'blur', 'full-screen', 'closed' when the user closed the window, and
     // 'called' when Chrome brings a hidden one forward (a click on one of the site's notifications).
     add(id, url, changed) {
@@ -82,6 +131,8 @@ function createDocks({ win, folder = CHROME_FOLDER, radius }) {
           const hole = bubble && toScreen(bubble);
           ask('cut', { bubble: hole && { ...hole, corner: Math.round(bubble.radius * 2 * hole.width / bubble.width) } });
         },
+        // Lets an assistant use the site while it is hidden, with nothing of it on screen.
+        work: (on) => ask('work', { on }),
         focus: () => ask('focus'),
         reload: () => ask('reload'),
         close() {

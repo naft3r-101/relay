@@ -1,11 +1,11 @@
 'use strict';
 
-const { app, BrowserWindow, WebContentsView, Menu, Notification, Tray, dialog, ipcMain, session, shell, nativeTheme, clipboard, powerMonitor, systemPreferences, globalShortcut, desktopCapturer, screen, webContents } = require('electron');
+const { app, BrowserWindow, WebContentsView, Menu, Notification, Tray, dialog, ipcMain, session, shell, nativeImage, nativeTheme, clipboard, powerMonitor, systemPreferences, globalShortcut, desktopCapturer, screen, webContents } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const { version: appVersion } = require('../package.json');
-const { ACCOUNTS, isAccountURL, isExternalURL, addressFor, unreadFromTitle, isAllowedPermission } = require('./policy.cjs');
+const { ACCOUNTS, isAccountURL, isExternalURL, isSignInURL, addressFor, unreadFromTitle, isAllowedPermission } = require('./policy.cjs');
 const workspaces = require('./workspaces.cjs');
 const appBar = require('./app-bar.cjs');
 const themes = require('./theme-options.cjs');
@@ -21,6 +21,7 @@ const { createClaudeDoor, readInPage, openInPage, drawnInPage, focusSearchInPage
 const { openInChrome } = require('./chrome-window.cjs');
 const { createDocks } = require('./chrome-dock.cjs');
 const { createHistory } = require('./browser-history.cjs');
+const { relayPage, createChromePage } = require('./ai-pages.cjs');
 
 const HEADER_HEIGHT = 88;
 const FOOTER_HEIGHT = 32;
@@ -115,6 +116,8 @@ let tipTimer;
 let finishModeMenu;
 let tipReady;
 let docks;
+let ownDocks; // In Relay's own Chrome (policy.cjs, driven).
+const finishDocks = () => Promise.all([docks?.finish(), ownDocks?.finish()]);
 let dockInFront;
 let tray;
 let activeId = 'personal';
@@ -218,7 +221,7 @@ function flushBeforeExit() {
   if (!exitFlushPromise) {
     clearTimeout(savingTimer);
     saveSettings();
-    exitFlushPromise = Promise.all([draining, sessionPersistence.flush(), docks?.finish()]).then(() => { exitFlushed = true; });
+    exitFlushPromise = Promise.all([draining, sessionPersistence.flush(), finishDocks()]).then(() => { exitFlushed = true; });
   }
   return exitFlushPromise;
 }
@@ -714,7 +717,20 @@ function registerAccount(definition) {
     error: '', unread: 0, seen: 0, nativeShownAt: 0
   };
   accounts.set(account.id, account);
-  if (account.docked) {
+  if (account.driven) {
+    if (!ownDocks) {
+      ownDocks = createDocks({ win, radius: CARD_RADIUS, folder: path.join(people.folder, 'chrome-reddit'), line: true,
+        extra: app.isPackaged ? [] : JSON.parse(process.env.DUO_TEST_CHROME || '[]') });
+      // Links to other sites open in the user's browser, as from any tab; sign-in windows stay.
+      ownDocks.onWindow((url) => {
+        if (isAccountURL(definition, url) || isSignInURL(url)) return false;
+        openExternal(url);
+        return true;
+      });
+    }
+    account.dock = ownDocks.add(account.id, account.url, (change) => dockChanged(account, change));
+    account.chrome = createChromePage({ line: ownDocks.ask, isSite: (url) => isAccountURL(definition, url), imageFrom: (data) => nativeImage.createFromBuffer(data) });
+  } else if (account.docked) {
     // Starting the helper also closes Relay's leftover Chrome windows after
     // a crash, even when this session starts on a different app.
     docks ??= createDocks({ win, radius: CARD_RADIUS, ...(app.isPackaged && !people.enabled ? {} : { folder: path.join(people.folder, 'chrome') }) });
@@ -1496,6 +1512,11 @@ function startAI() {
   }
   function perform(id, action, name, text, request, submit = true) {
     return guarded(id, action, request, async (account, check, signal) => {
+      // Relay draws no page of its own here; only the browser_ tools reach the site.
+      if (account.driven) {
+        if (action !== 'read') return { id, opened: false, sent: false, reason: `Use the browser_ tools with tab "${id}" here.` };
+        return await openForAI(account, check) ? drawnForAI(id, () => aiBrowse(id, { action: 'snapshot' }, check)) : { id, title: account.title, ready: false, error: notLoaded(account) };
+      }
       if (action === 'send') {
         if (account.media || account.mail || account.kind === 'shopping') return { id, sent: false, reason: 'Sending is unavailable in ' + account.title + '.' };
         if (account.asleep) return { id, sent: false, reason: notLoaded(account) };
@@ -1528,10 +1549,11 @@ function startAI() {
     const look = ['snapshot', 'screenshot', 'scroll', 'wait'].includes(request.action);
     const action = look ? 'read' : ['type', 'fill'].includes(request.action) ? 'send' : 'open';
     return guarded(id, action, signal, async (account, check, aborted) => {
-      if (!account.anySite) throw Object.assign(new Error('The browser tools work in the Browser tab only.'), { status: 400 });
+      if (!account.tools) throw Object.assign(new Error('The browser tools work in the Browser and Reddit tabs only.'), { status: 400 });
       if (!await openForAI(account, check)) return { id, done: false, reason: notLoaded(account) };
+      if (['type', 'fill'].includes(request.action)) await aiPage(account).arrived?.();
       if (request.action === 'type') {
-        const field = await runInTab(aiContents(account), browserInPage, 'field', { ref: request.ref, field: request.field });
+        const field = await aiPage(account).run(browserInPage, 'field', { ref: request.ref, field: request.field });
         check();
         if (!field?.ok) return { id, done: false, reason: field?.reason || 'No field by that name on the page shown now.', ...(field?.visible ? { visible: field.visible } : {}) };
         const submit = request.submit !== false;
@@ -1543,7 +1565,7 @@ function startAI() {
         // One approval for the whole form, after every field is found and none is a password field.
         const names = [];
         for (const item of request.fields) {
-          const field = await runInTab(aiContents(account), browserInPage, 'field', { ref: item.ref, field: item.field });
+          const field = await aiPage(account).run(browserInPage, 'field', { ref: item.ref, field: item.field });
           check();
           if (!field?.ok) return { id, done: false, reason: `${item.field || item.ref}: ${field?.reason || 'No field by that name on the page shown now.'}`, ...(field?.visible ? { visible: field.visible } : {}) };
           names.push(field.name);
@@ -1622,7 +1644,7 @@ function aiTabs() {
     .map(({ id, label, title, ready, error, unread }) => ({ id, label, title, ready, error, unread, active: id === activeId }));
 }
 
-const notLoaded = (account) => account.docked ? `${account.title} runs in Chrome, where Relay can’t read it.` : account.error || (account.external ? `${account.title} opens in Chrome, outside Relay.` : !onVisibleBar(account.id) ? 'This app isn’t currently on the bar.' : account.asleep ? 'Open this tab in Relay to load it.' : 'This tab hasn’t finished loading.');
+const notLoaded = (account) => account.docked && !account.driven ? `${account.title} runs in Chrome, where Relay can’t read it.` : account.error || (account.external ? `${account.title} opens in Chrome, outside Relay.` : !onVisibleBar(account.id) ? 'This app isn’t currently on the bar.' : account.asleep ? 'Open this tab in Relay to load it.' : 'This tab hasn’t finished loading.');
 
 // The tab's page, if it is loaded and still on its own site.
 function aiContents(account) {
@@ -1635,22 +1657,25 @@ function aiContents(account) {
 // waits for a page still loading for the first time (20 s at most). Opening needs Full access.
 // When the page it was left on no longer opens, it goes to the start page instead.
 async function openForAI(account, check) {
+  const page = () => (allowsAI(account.id, 'read') && accounts.get(account.id) === account ? aiPage(account) : null);
   const loaded = async () => {
     const until = Date.now() + 20000;
-    while (!aiContents(account) && !account.error && Date.now() < until) {
+    while (!page() && !account.error && Date.now() < until) {
       await wait(100);
       check();
     }
-    return !!aiContents(account);
+    return !!page();
   };
   if (!allowsAI(account.id, 'open')) return !account.asleep && loaded();
   if (account.asleep) {
+    // Chrome would open over whatever is on screen while Relay is in the tray.
+    if (account.docked && !win.isVisible()) return false;
     wake(account);
     layoutViews();
     publish();
   }
   if (await loaded()) return true;
-  if (!account.error || account.ready || account.view.webContents.getURL() === account.url) return false;
+  if (account.docked || !account.error || account.ready || account.view.webContents.getURL() === account.url) return false;
   account.error = '';
   account.loading = true;
   account.view.webContents.loadURL(account.url).catch((error) => failAccount(account, error));
@@ -1662,6 +1687,10 @@ async function openForAI(account, check) {
 // shown under the tab on screen, which covers it, and hidden again after.
 async function drawnForAI(id, task) {
   const account = accounts.get(id);
+  if (account?.driven) {
+    account.dock.work(true);
+    try { return await task(); } finally { account.dock.work(false); }
+  }
   if (!account?.view || !onVisibleBar(id) || id === activeId || !win || win.isDestroyed()) return task();
   const active = accounts.get(activeId)?.view;
   const children = win.contentView.children;
@@ -1790,30 +1819,17 @@ async function aiType(id, name, text, submit, check) {
   return { ...(await aiRead(id, check)), field: field.field, typed: true, sent: submit };
 }
 
-// Electron's names for the keys the browser tools may press.
-const BROWSER_KEY_CODES = { Enter: 'Return', Tab: 'Tab', 'Shift+Tab': 'Tab', Escape: 'Escape', Backspace: 'Backspace', Delete: 'Delete', Space: 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', PageUp: 'PageUp', PageDown: 'PageDown', Home: 'Home', End: 'End' };
-
-// A real mouse click at a point in the page (in the page's own pixels), as a person's would be.
-function clickAt(contents, x, y) {
-  const zoom = contents.getZoomFactor();
-  const at = { x: Math.round(x * zoom), y: Math.round(y * zoom) };
-  contents.sendInputEvent({ type: 'mouseMove', ...at });
-  contents.sendInputEvent({ type: 'mouseDown', ...at, button: 'left', clickCount: 1 });
-  contents.sendInputEvent({ type: 'mouseUp', ...at, button: 'left', clickCount: 1 });
-}
-
 // The point to act on: one given on the screenshot, or the one browserInPage finds for a ref or
 // a text and scrolls into view. The mouse goes there first and the spot is measured again, since
 // pointing can change the page (a hover menu opening, or closing where the mouse left it).
-async function browserSpot(contents, target, { point = true, scroll = true } = {}) {
+async function browserSpot(page, target, { point = true, scroll = true } = {}) {
   if (!target.ref && !target.text) return { ok: true, x: target.x, y: target.y, hit: true, name: `${target.x}, ${target.y}` };
-  const locate = () => runInTab(contents, browserInPage, 'locate', { ref: target.ref, text: target.text, noScroll: !scroll });
+  const locate = () => page.run(browserInPage, 'locate', { ref: target.ref, text: target.text, noScroll: !scroll });
   const spot = await locate();
   if (!spot?.ok || spot.href) return spot || { ok: false };
   if (!point) return spot;
   await wait(150); // Let the scroll that brought it into view finish.
-  const zoom = contents.getZoomFactor();
-  contents.sendInputEvent({ type: 'mouseMove', x: Math.round(spot.x * zoom), y: Math.round(spot.y * zoom) });
+  await page.move(spot.x, spot.y);
   await wait(150);
   const again = await locate();
   return again?.ok && !again.href ? again : spot;
@@ -1821,180 +1837,194 @@ async function browserSpot(contents, target, { point = true, scroll = true } = {
 
 // Types text into the field browserInPage finds, replacing what it held. Null when it took the
 // text exactly, else the reason it didn't.
-async function typeIntoField(contents, target, text, check) {
-  const field = await runInTab(contents, browserInPage, 'field', { ...target, focus: true });
+async function typeIntoField(page, target, text, check) {
+  const field = await page.run(browserInPage, 'field', { ...target, focus: true });
   check();
   if (!field?.ok) return { reason: field?.reason || 'Couldn’t put the cursor in that field.' };
-  await clearFocused(contents);
+  await page.clear();
   check();
-  await contents.insertText(text);
-  await drawFor(contents, 300);
+  await page.insert(text);
+  await page.draw(300);
   check();
-  const typed = await runInTab(contents, browserInPage, 'text');
+  const typed = await page.run(browserInPage, 'text');
   if (!typed?.ok || !sameText(typed.text, text)) return { reason: 'The field didn’t take the text exactly as written.', field: field.name, typed: typed?.text };
   return { ok: true, field: field.name };
+}
+
+// The page the browser_ tools drive in a tab, or null when it isn't loaded.
+function aiPage(account) {
+  if (account.driven) return account.ready && !account.asleep ? account.chrome : null;
+  const contents = aiContents(account);
+  return contents && relayPage({ contents, view: account.view, world: AI_WORLD, draw: drawFor });
+}
+
+// What a tool's address means: a web address or a search, and on Reddit also r/miami.
+function aiAddress(account, text) {
+  if (account.anySite || /^https?:\/\//i.test(text)) return addressFor(text);
+  const path = /^\/?((?:r|u|user)\/\S+)$/i.exec(text.trim());
+  return new URL(path ? `/${path[1]}` : `/search/?q=${encodeURIComponent(text.trim())}`, account.url).href;
+}
+
+// After a click or Enter, wait for the page it started (15 s at most).
+async function settlePage(page) {
+  const start = Date.now();
+  await wait(300);
+  while (Date.now() - start < 15000 && await page.loading()) await wait(200);
+  await page.draw(READ_DRAW);
 }
 
 // The Browser tab's tools (see browserAction). Each action that changes the page answers with a
 // short snapshot of the page it leads to.
 async function aiBrowse(id, request, check) {
   const account = accounts.get(id);
-  const contents = account && aiContents(account);
-  if (!contents) return { id, done: false, reason: account ? notLoaded(account) : 'No such tab' };
-  const page = async (extra, brief = true) => {
-    check();
-    return { id, ...extra, url: contents.getURL(), ...(await runInTab(contents, browserInPage, 'snapshot', { brief, start: request.start })) };
-  };
+  const page = account && aiPage(account);
+  if (!page) return { id, done: false, reason: account ? notLoaded(account) : 'No such tab' };
   const stop = (reason, extra = {}) => ({ id, done: false, reason, ...extra });
-  await drawFor(contents, READ_DRAW);
+  // A sign-in page that took the site's place, say, isn't for an assistant to see.
+  const away = async () => !isAccountURL(account, await page.url());
+  const elsewhere = `${account.title} is on another site’s page right now, such as a sign-in. Finish there in Relay, or go to a ${account.title} address.`;
+  const answer = async (extra, brief = true) => {
+    check();
+    if (await away()) return stop(elsewhere, extra);
+    return { id, ...extra, url: await page.url(), ...(await page.run(browserInPage, 'snapshot', { brief, start: request.start })) };
+  };
+  await page.arrived?.();
+  await page.awake?.();
+  await page.draw(READ_DRAW);
   check();
+  if (request.action !== 'navigate' && await away()) return stop(elsewhere);
   switch (request.action) {
     case 'snapshot':
-      return page({}, false);
+      return answer({}, false);
     case 'screenshot': {
       // In the page's own pixels, the ones browser_click takes as x and y.
-      const zoom = contents.getZoomFactor();
-      const { width, height } = account.view.getBounds();
-      const shot = (await contents.capturePage()).resize({ width: Math.round(width / zoom), height: Math.round(height / zoom), quality: 'good' });
+      const shot = await page.picture();
       check();
-      return { id, url: contents.getURL(), width: shot.getSize().width, height: shot.getSize().height, mimeType: 'image/jpeg', image: shot.toJPEG(80).toString('base64') };
+      return { id, url: await page.url(), width: shot.getSize().width, height: shot.getSize().height, mimeType: 'image/jpeg', image: shot.toJPEG(80).toString('base64') };
     }
     case 'click': {
-      const spot = await browserSpot(contents, request);
+      const spot = await browserSpot(page, request);
       check();
       if (!spot.ok) return stop(spot.reason || 'Couldn’t find that on the page.', spot.visible ? { visible: spot.visible } : {});
       if (spot.href) {
         // A link that opens a new window opens in the tab, as the user's own click does.
-        if (!isAccountURL(account, spot.href)) return stop('That link isn’t a web page.');
-        try { await contents.loadURL(spot.href); } catch { return stop('That link didn’t open.'); }
+        if (!isAccountURL(account, spot.href)) return stop(account.anySite ? 'That link isn’t a web page.' : 'That link leaves ' + account.title + '. Open it in the browser tab instead.', { href: spot.href });
+        try { await page.open(spot.href); } catch { return stop('That link didn’t open.'); }
       } else if (spot.hit) {
-        clickAt(contents, spot.x, spot.y);
+        await page.move(spot.x, spot.y);
+        await page.down(spot.x, spot.y);
+        await page.up(spot.x, spot.y);
       } else {
         // Something covers it, a banner say: click it from script instead.
-        await runInTab(contents, browserInPage, 'press', { ref: request.ref, text: request.text });
+        await page.run(browserInPage, 'press', { ref: request.ref, text: request.text });
       }
-      await settle(contents);
-      return page({ done: true, clicked: spot.name, ...(spot.hit === false && !spot.href ? { note: 'Something covered it on screen, so it was clicked from script.' } : {}) });
+      await settlePage(page);
+      return answer({ done: true, clicked: spot.name, ...(spot.hit === false && !spot.href ? { note: 'Something covered it on screen, so it was clicked from script.' } : {}) });
     }
     case 'type': {
-      const typed = await typeIntoField(contents, { ref: request.ref, field: request.field }, request.text, check);
+      const typed = await typeIntoField(page, { ref: request.ref, field: request.field }, request.text, check);
       if (!typed.ok) return stop(`${typed.reason} Enter wasn’t pressed.`, typed.field ? { field: typed.field, typed: typed.typed } : {});
       if (request.submit !== false) {
-        pressKey(contents, 'Return');
-        await settle(contents);
+        await page.key('Enter');
+        await settlePage(page);
       }
-      return page({ done: true, field: typed.field, typed: true, submitted: request.submit !== false });
+      return answer({ done: true, field: typed.field, typed: true, submitted: request.submit !== false });
     }
     case 'fill': {
       const filled = [];
       for (const item of request.fields) {
-        const typed = await typeIntoField(contents, { ref: item.ref, field: item.field }, item.text, check);
-        if (!typed.ok) return page({ done: false, filled, reason: `${item.field || item.ref}: ${typed.reason} The rest wasn’t filled in and Enter wasn’t pressed.` });
+        const typed = await typeIntoField(page, { ref: item.ref, field: item.field }, item.text, check);
+        if (!typed.ok) return answer({ done: false, filled, reason: `${item.field || item.ref}: ${typed.reason} The rest wasn’t filled in and Enter wasn’t pressed.` });
         filled.push(typed.field);
       }
       if (request.submit === true) {
-        pressKey(contents, 'Return');
-        await settle(contents);
+        await page.key('Enter');
+        await settlePage(page);
       }
-      return page({ done: true, filled, submitted: request.submit === true });
+      return answer({ done: true, filled, submitted: request.submit === true });
     }
     case 'hover': {
-      const spot = await browserSpot(contents, request);
+      const spot = await browserSpot(page, request);
       check();
       if (!spot.ok || spot.href) return stop(spot.reason || 'Couldn’t find a spot to point at.', spot.visible ? { visible: spot.visible } : {});
-      const zoom = contents.getZoomFactor();
-      contents.sendInputEvent({ type: 'mouseMove', x: Math.round(spot.x * zoom), y: Math.round(spot.y * zoom) });
+      await page.move(spot.x, spot.y);
       await wait(400);
-      return page({ done: true, hovered: spot.name });
+      return answer({ done: true, hovered: spot.name });
     }
     case 'drag': {
       // Point at the start first, then measure the end where it is now, without scrolling away.
-      const from = await browserSpot(contents, request.from);
+      const from = await browserSpot(page, request.from);
       check();
       if (!from.ok || from.href) return stop(`Start: ${from.reason || 'couldn’t find it.'}`);
-      const to = await browserSpot(contents, request.to, { point: false, scroll: false });
+      const to = await browserSpot(page, request.to, { point: false, scroll: false });
       check();
       if (!to.ok || to.href) return stop(`End: ${to.reason || 'couldn’t find it.'}`);
-      const zoom = contents.getZoomFactor();
-      const at = (x, y) => ({ x: Math.round(x * zoom), y: Math.round(y * zoom) });
-      contents.sendInputEvent({ type: 'mouseMove', ...at(from.x, from.y) });
-      contents.sendInputEvent({ type: 'mouseDown', ...at(from.x, from.y), button: 'left', clickCount: 1 });
+      await page.move(from.x, from.y);
+      await page.down(from.x, from.y);
       // In steps, so the page sees a drag rather than a jump.
       for (let step = 1; step <= 10; step += 1) {
-        contents.sendInputEvent({ type: 'mouseMove', ...at(from.x + (to.x - from.x) * step / 10, from.y + (to.y - from.y) * step / 10), modifiers: ['leftButtonDown'] });
+        await page.move(from.x + (to.x - from.x) * step / 10, from.y + (to.y - from.y) * step / 10, true);
         await wait(30);
       }
-      contents.sendInputEvent({ type: 'mouseUp', ...at(to.x, to.y), button: 'left', clickCount: 1 });
-      await settle(contents);
-      return page({ done: true, dragged: { from: from.name, to: to.name } });
+      await page.up(to.x, to.y);
+      await settlePage(page);
+      return answer({ done: true, dragged: { from: from.name, to: to.name } });
     }
     case 'wait': {
       // For text to show or go, or a number of seconds, at most 30.
       const until = Date.now() + (request.seconds || 30) * 1000;
-      const has = async (text) => (await runInTab(contents, browserInPage, 'read')).text.toLowerCase().includes(text.toLowerCase());
+      const has = async (text) => (await page.run(browserInPage, 'read')).text.toLowerCase().includes(text.toLowerCase());
       for (;;) {
         check();
-        if (request.text && await has(request.text)) return page({ done: true, found: request.text });
-        if (request.gone && !(await has(request.gone))) return page({ done: true, gone: request.gone });
+        if (request.text && await has(request.text)) return answer({ done: true, found: request.text });
+        if (request.gone && !(await has(request.gone))) return answer({ done: true, gone: request.gone });
         if (Date.now() >= until) {
-          if (!request.text && !request.gone) return page({ done: true, waited: request.seconds });
-          return page({ done: false, reason: request.text ? `“${request.text}” didn’t show within ${request.seconds || 30} seconds.` : `“${request.gone}” was still there after ${request.seconds || 30} seconds.` });
+          if (!request.text && !request.gone) return answer({ done: true, waited: request.seconds });
+          return answer({ done: false, reason: request.text ? `“${request.text}” didn’t show within ${request.seconds || 30} seconds.` : `“${request.gone}” was still there after ${request.seconds || 30} seconds.` });
         }
-        await drawFor(contents, 400);
+        await page.draw(400);
       }
     }
     case 'select': {
-      const chosen = await runInTab(contents, browserInPage, 'select', { ref: request.ref, field: request.field, option: request.option });
+      const chosen = await page.run(browserInPage, 'select', { ref: request.ref, field: request.field, option: request.option });
       check();
       if (!chosen?.ok) return stop(chosen?.reason || 'Couldn’t choose that option.', chosen?.options ? { options: chosen.options } : chosen?.visible ? { visible: chosen.visible } : {});
-      await settle(contents);
-      return page({ done: true, field: chosen.name, chose: chosen.option });
+      await settlePage(page);
+      return answer({ done: true, field: chosen.name, chose: chosen.option });
     }
     case 'press': {
-      const keyCode = BROWSER_KEY_CODES[request.key];
-      const modifiers = request.key === 'Shift+Tab' ? ['shift'] : [];
-      contents.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
-      if (keyCode === 'Return') contents.sendInputEvent({ type: 'char', keyCode: '\r', modifiers });
-      if (keyCode === 'Space') contents.sendInputEvent({ type: 'char', keyCode: ' ', modifiers });
-      contents.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
-      await settle(contents);
-      return page({ done: true, pressed: request.key });
+      await page.key(request.key);
+      await settlePage(page);
+      return answer({ done: true, pressed: request.key });
     }
     case 'scroll': {
       let { x, y } = request;
       if (request.ref) {
-        const spot = await runInTab(contents, browserInPage, 'locate', { ref: request.ref });
+        const spot = await page.run(browserInPage, 'locate', { ref: request.ref });
         if (!spot?.ok) return stop(spot?.reason || 'Couldn’t find that on the page.');
         ({ x, y } = spot);
       }
-      if (x === undefined || y === undefined) {
-        const zoom = contents.getZoomFactor();
-        const { width, height } = account.view.getBounds();
-        [x, y] = [width / zoom / 2, height / zoom / 2];
-      }
-      const zoom = contents.getZoomFactor();
-      // A wheel turn of about most of a screen; a positive delta scrolls up.
-      const delta = Math.round((account.view.getBounds().height * 0.8)) * (request.direction === 'up' ? 1 : -1);
-      contents.sendInputEvent({ type: 'mouseWheel', x: Math.round(x * zoom), y: Math.round(y * zoom), deltaX: 0, deltaY: delta, canScroll: true });
+      const { width, height } = await page.size();
+      if (x === undefined || y === undefined) [x, y] = [width / 2, height / 2];
+      // A wheel turn of about most of a screen.
+      await page.wheel(x, y, Math.round(height * 0.8) * (request.direction === 'up' ? 1 : -1));
       await wait(400);
-      await settle(contents);
-      return page({ done: true, scrolled: request.direction || 'down' });
+      await settlePage(page);
+      return answer({ done: true, scrolled: request.direction || 'down' });
     }
     case 'navigate': {
-      const history = contents.navigationHistory;
       if (request.url === 'back' || request.url === 'forward') {
         const step = request.url === 'back' ? -1 : 1;
-        if (!canBrowse(account, step)) return stop(`There is no page to go ${request.url} to.`);
-        history.goToOffset(step);
+        if ((!account.driven && !canBrowse(account, step)) || !await page.go(step)) return stop(`There is no page to go ${request.url} to.`);
       } else if (request.url === 'reload') {
-        contents.reload();
+        await page.reload();
       } else {
-        const url = addressFor(request.url);
-        if (!url || !isAccountURL(account, url)) return stop('Give an http or https address.');
-        try { await contents.loadURL(url); } catch { return stop('That page didn’t open.'); }
+        const url = aiAddress(account, request.url);
+        if (!url || !isAccountURL(account, url)) return stop(account.anySite ? 'Give an http or https address.' : `That address isn’t on ${account.title}. Open it in the browser tab instead.`);
+        try { await page.open(url); } catch { return stop('That page didn’t open.'); }
       }
-      await settle(contents);
-      return page({ done: true });
+      await settlePage(page);
+      return answer({ done: true });
     }
     default:
       return stop('Unknown browser action.');
@@ -2236,8 +2266,8 @@ function lockRelay(requested) {
     tipView.webContents.close();
     tipView = null;
   }
-  draining = Promise.all([sessionPersistence.flush(), docks?.finish()]);
-  docks = null;
+  draining = Promise.all([sessionPersistence.flush(), finishDocks()]);
+  docks = ownDocks = null;
   editing = false;
   mode = 'normal';
   transientStatus = '';
@@ -2374,7 +2404,7 @@ async function createWindow() {
     quitting = true;
     clearTimeout(savingTimer);
     saveSettings();
-    void docks?.finish();
+    void finishDocks();
     void sessionPersistence.flush();
   };
   // These events run on Windows restart/logoff, when before-quit may not run.
@@ -2418,7 +2448,7 @@ async function createWindow() {
     readSystemMode = null;
     win = null;
     tipView = null;
-    docks = null;
+    docks = ownDocks = null;
     accounts.clear();
   });
   if (people.locked) await showLock();

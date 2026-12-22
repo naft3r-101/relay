@@ -17,6 +17,8 @@ const ACCOUNTS = Object.freeze([
   Object.freeze({ id: 'discord', label: 'Discord', title: 'Discord', kind: 'discord', brand: '#5865f2', countAlerts: true, url: 'https://discord.com/channels/@me', partition: 'persist:discord', hosts: Object.freeze(['discord.com']) }),
   // external: opens in its own Chrome window, where the user is signed in (chrome-window.cjs).
   // docked: a Chrome window shown inside this one (chrome-dock.cjs); only Windows can do that.
+  // driven: that Chrome is Relay's own, with its own sign-ins, so an assistant can use the site.
+  // tools: assistants use the browser_ tools here.
   // Google refuses to sign anyone in inside an app ("This browser or app may not be secure").
   Object.freeze({ id: 'youtube', label: 'YouTube', title: 'YouTube', kind: 'youtube', brand: '#ff0033', docked: process.platform === 'win32', external: process.platform !== 'win32', url: 'https://www.youtube.com/', partition: 'persist:youtube', hosts: Object.freeze(['.youtube.com']) }),
   // media: for watching and browsing, not chatting. These tabs load the first time they are opened (Twitch's and
@@ -27,7 +29,7 @@ const ACCOUNTS = Object.freeze([
   // People sign in to Reddit with Google, so on Windows it runs in Chrome like YouTube. On a Mac that
   // would take it out of this window, so there it stays a tab, for Reddit's own login. redd.it holds
   // Reddit's own pictures and videos. The tab's links to other sites go to the browser.
-  Object.freeze({ id: 'reddit', label: 'Reddit', title: 'Reddit', kind: 'reddit', brand: '#ff4500', docked: process.platform === 'win32', browse: process.platform !== 'win32', media: true, lazy: process.platform !== 'win32', url: 'https://www.reddit.com/', partition: 'persist:reddit', hosts: Object.freeze(['.reddit.com', '.redd.it']) }),
+  Object.freeze({ id: 'reddit', label: 'Reddit', title: 'Reddit', kind: 'reddit', brand: '#ff4500', tools: true, docked: process.platform === 'win32', driven: process.platform === 'win32', browse: process.platform !== 'win32', media: true, lazy: process.platform !== 'win32', url: 'https://www.reddit.com/', partition: 'persist:reddit', hosts: Object.freeze(['.reddit.com', '.redd.it']) }),
   // Google's refusal covers Gmail too, so it opens in Chrome like YouTube.
   Object.freeze({ id: 'gmail', label: 'Gmail', title: 'Gmail', kind: 'gmail', brand: '#ea4335', docked: process.platform === 'win32', external: process.platform !== 'win32', url: 'https://mail.google.com/mail/', partition: 'persist:gmail', hosts: Object.freeze(['mail.google.com']) }),
   // mail: assistants can read these but not send.
@@ -41,7 +43,7 @@ const ACCOUNTS = Object.freeze([
   Object.freeze({ id: 'amazon', label: 'Amazon', title: 'Amazon Shopping', kind: 'shopping', brand: '#ff9900', browse: true, lazy: true, url: 'https://www.amazon.com/', partition: 'persist:amazon', hosts: Object.freeze(['amazon.com', 'www.amazon.com']) }),
   // anySite: a plain browser with an address field. It goes to any http or https site, so no site
   // in it gets the camera, microphone, screen or notifications, and assistants can't reach it.
-  Object.freeze({ id: 'browser', label: 'Browser', title: 'Browser', kind: 'browser', brand: '#0d9488', browse: true, lazy: true, anySite: true, url: 'https://www.google.com/', partition: 'persist:browser', hosts: Object.freeze([]) })
+  Object.freeze({ id: 'browser', label: 'Browser', title: 'Browser', kind: 'browser', brand: '#0d9488', browse: true, lazy: true, anySite: true, tools: true, url: 'https://www.google.com/', partition: 'persist:browser', hosts: Object.freeze([]) })
 ]);
 
 // Meta's and Reddit's outbound-link redirectors belong in the user's browser, not inside a tab.
@@ -73,6 +75,11 @@ function addressFor(text) {
   return `https://www.google.com/search?q=${encodeURIComponent(typed)}`;
 }
 
+// Signing in with Google or Apple happens in a window of theirs, which answers the site's.
+function isSignInURL(value) {
+  try { return ['accounts.google.com', 'appleid.apple.com'].includes(new URL(value).hostname); } catch { return false; }
+}
+
 function isExternalURL(value) {
   try {
     const url = new URL(value);
@@ -97,4 +104,4 @@ function isAllowedPermission(permission, account) {
   return [...sensitive, 'fullscreen', 'clipboard-sanitized-write', 'persistent-storage'].includes(permission);
 }
 
-module.exports = { ACCOUNTS, isAccountURL, isExternalURL, addressFor, unreadFromTitle, isAllowedPermission };
+module.exports = { ACCOUNTS, isAccountURL, isExternalURL, isSignInURL, addressFor, unreadFromTitle, isAllowedPermission };

@@ -6,8 +6,11 @@
 const childProcess = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { StringDecoder } = require('node:string_decoder');
 
-const { owner, folder, ownFolder, radius } = JSON.parse(process.argv[2]);
+// `line`: this Chrome is Relay's own (its folder isn't the user's), and Relay keeps a private line
+// into it: a pipe only the process that started it holds, never a port other programs could use.
+const { owner, folder, ownFolder, radius, line: wantsLine, extra } = JSON.parse(process.argv[2]);
 const GWLP_HWNDPARENT = -8;
 const GWL_STYLE = -16;
 const GWL_EXSTYLE = -20;
@@ -30,6 +33,8 @@ const APPCOMMAND_BROWSER_REFRESH = 3;
 const HWND_MESSAGE = -3;
 const RGN_DIFF = 4;
 const START_PATIENCE = 20000;
+// Less than Relay waits for this process (FINISH_PATIENCE in chrome-dock.cjs).
+const CLOSE_PATIENCE = 3500;
 // Chrome shows a new window a moment after it is found here, and may touch one that was just hidden.
 const SETTLE = 3000;
 // How often to check for a full-screen video, or a window the user closed.
@@ -53,6 +58,7 @@ function windows() {
   const windowRect = user32.func('__stdcall', 'GetWindowRect', 'bool', [handle, out(rect)]);
   const regionBox = user32.func('__stdcall', 'GetWindowRgnBox', 'int', [handle, out(rect)]);
   const windowText = user32.func('__stdcall', 'GetWindowTextW', 'int', [handle, koffi.out('uint16_t *'), 'int']);
+  const rectRegion = gdi32.func('__stdcall', 'CreateRectRgn', handle, ['int', 'int', 'int', 'int']);
   const read = (fn, hwnd) => { const value = {}; fn(hwnd, value); return value; };
   api = {
     find: user32.func('__stdcall', 'FindWindowExW', handle, [handle, handle, 'str16', 'str16']),
@@ -76,6 +82,7 @@ function windows() {
     foreground: user32.func('__stdcall', 'GetForegroundWindow', handle, []),
     desktop: user32.func('__stdcall', 'GetShellWindow', handle, []),
     toFront: user32.func('__stdcall', 'SetForegroundWindow', 'bool', [handle]),
+    emptyRegion: () => rectRegion(0, 0, 0, 0),
     roundRegion: gdi32.func('__stdcall', 'CreateRoundRectRgn', handle, ['int', 'int', 'int', 'int', 'int', 'int']),
     combine: gdi32.func('__stdcall', 'CombineRgn', 'int', [handle, handle, handle, 'int']),
     release: gdi32.func('__stdcall', 'DeleteObject', 'bool', [handle]),
@@ -123,6 +130,33 @@ function closeLeftovers() {
 let turn = Promise.resolve();
 const tell = (id, message) => process.parentPort.postMessage({ id, ...message });
 
+// The private line, while Relay's own Chrome runs. Chrome quits by itself when it breaks.
+let line = null;
+function connect(child) {
+  const [, , , out, back] = child.stdio;
+  const mine = { send: (text) => out.write(`${text}\0`) };
+  const text = new StringDecoder('utf8');
+  let rest = '';
+  const drop = () => { if (line === mine) { line = null; tell('line', { gone: true }); } };
+  back.on('data', (chunk) => {
+    const parts = (rest + text.write(chunk)).split('\0');
+    rest = parts.pop();
+    for (const part of parts) tell('line', { text: part });
+  });
+  for (const end of [out, back]) { end.on('error', drop); end.on('close', drop); }
+  child.on('exit', drop);
+  line = mine;
+  tell('line', { ready: true });
+}
+
+// Without a line, a Chrome left over from before would take the new window and leave it unreachable.
+async function clearOwnChrome() {
+  for (let tries = 0; chromeProcess() && tries < 50; tries += 1) {
+    if (tries % 10 === 0) for (const hwnd of chromeWindows()) windows().post(hwnd, WM_CLOSE, 0, 0);
+    await new Promise((resolve) => { setTimeout(resolve, 100); });
+  }
+}
+
 function createDock(id) {
   let hwnd = 0;
   let place = null; // { card, display, scale }, in screen pixels; null while the site is hidden.
@@ -133,6 +167,7 @@ function createDock(id) {
   let timer;
   let settled = 0; // When a hidden window can be taken to have been called forward.
   let answer = 0; // Until when Relay may still show the window that was.
+  let working = false; // An assistant uses the hidden site: awake, with nothing of it on screen.
 
   function wanted() {
     const { card, scale } = place;
@@ -200,7 +235,7 @@ function createDock(id) {
       tell(id, { change: 'closed' });
       return;
     }
-    if (!windows().visible(hwnd)) hideBubbles();
+    if (!windows().visible(hwnd) || (working && !place)) hideBubbles();
     const inFront = windows().foreground() === hwnd;
     const called = inFront && !focused && Date.now() > settled;
     if (inFront !== focused) {
@@ -209,6 +244,7 @@ function createDock(id) {
     }
     if (!place) {
       const visible = windows().visible(hwnd);
+      if (working && !called) return;
       if (called || (visible && Date.now() > settled)) {
         settled = Date.now() + SETTLE;
         answer = Date.now() + SETTLE / 3;
@@ -232,6 +268,13 @@ function createDock(id) {
     if (!same(windows().rectOf(hwnd), target.window) || !same(windows().regionOf(hwnd), target.region)) settle();
   }
 
+  // Chrome pauses a hidden page: no clicks, no pictures. Shown with an empty outline it runs, and
+  // nobody sees it or loses the keyboard to it.
+  function wake() {
+    windows().setRegion(hwnd, windows().emptyRegion(), true);
+    if (!windows().visible(hwnd)) windows().show(hwnd, SW_SHOWNA);
+  }
+
   // Take the title bar off and hang the window on Relay's.
   function adopt(found) {
     const { mark, setLong, getLong, attribute, extendFrame, position, rectOf, dpi } = windows();
@@ -251,17 +294,27 @@ function createDock(id) {
   async function start(url, { x, y, width, height }) {
     const chrome = findChrome();
     if (!chrome) return false;
+    if (wantsLine && !line) await clearOwnChrome();
     const others = chromeWindows();
+    // Its own Chrome keeps running while another program's window covers it, or an assistant's click
+    // would land on nothing, and skips the AI models an everyday Chrome downloads, gigabytes of them.
+    const own = wantsLine ? [...(line ? [] : ['--remote-debugging-pipe']),
+      '--disable-features=CalculateNativeWinOcclusion,OptimizationGuideModelDownloading,OptimizationGuideOnDeviceModel', ...extra] : [];
     // Detached: when Relay is what started the user's Chrome, closing Relay must not end it.
-    childProcess.spawn(chrome, [...(ownFolder ? [`--user-data-dir=${folder}`, '--no-first-run', '--no-default-browser-check'] : []),
-      `--window-position=${x},${y}`, `--window-size=${width},${height}`, `--app=${url}`], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+    const child = childProcess.spawn(chrome, [...(ownFolder ? [`--user-data-dir=${folder}`, '--no-first-run', '--no-default-browser-check'] : []), ...own,
+      `--window-position=${x},${y}`, `--window-size=${width},${height}`, `--app=${url}`], { detached: true, stdio: wantsLine && !line ? ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] : 'ignore' }).on('error', () => {});
+    if (wantsLine && !line) connect(child);
+    child.unref();
     const deadline = Date.now() + START_PATIENCE;
     while (Date.now() < deadline) {
       const found = chromeWindows().find((open) => !others.includes(open) && isSite(open));
       if (found) {
         adopt(found);
         if (place) settle();
+        else if (working) wake();
         else windows().show(hwnd, SW_HIDE);
+        // A site opened behind another gives the keyboard back.
+        if (!place && windows().foreground() === hwnd) windows().toFront(owner);
         timer = setInterval(watch, WATCH);
         return true;
       }
@@ -292,7 +345,15 @@ function createDock(id) {
         const next = [...docks.values()].find((dock) => dock.shown())?.shown();
         windows().toFront(next || (windows().visible(owner) ? owner : windows().desktop()));
       }
-      windows().show(hwnd, SW_HIDE);
+      if (working) wake();
+      else windows().show(hwnd, SW_HIDE);
+    },
+    work({ on }) {
+      working = on;
+      if (!hwnd || place) return;
+      settled = Date.now() + SETTLE / 3;
+      if (on) wake();
+      else { hideBubbles(); windows().show(hwnd, SW_HIDE); }
     },
     cut({ bubble }) {
       hole = bubble;
@@ -313,8 +374,19 @@ const docks = new Map();
 closeLeftovers();
 process.parentPort.on('message', ({ data: { id, act, ...details } }) => {
   if (act === 'finish') {
-    for (const dock of docks.values()) dock.close();
-    process.exit(0);
+    // Relay's own Chrome saves its sign-ins as it closes, so let it. Breaking the line first
+    // would cut that short.
+    if (line) line.send(JSON.stringify({ id: 0, method: 'Browser.close' }));
+    else for (const dock of docks.values()) dock.close();
+    const until = Date.now() + (wantsLine ? CLOSE_PATIENCE : 0);
+    const leave = () => { if (Date.now() < until && chromeProcess()) setTimeout(leave, 30); else process.exit(0); };
+    leave();
+    return;
+  }
+  if (act === 'line') {
+    if (line) line.send(details.text);
+    else tell('line', { gone: true });
+    return;
   }
   if (!docks.has(id)) docks.set(id, createDock(id));
   docks.get(id)[act](details);

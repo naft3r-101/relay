@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { ACCOUNTS, isAccountURL, isExternalURL, addressFor, unreadFromTitle, isAllowedPermission } = require('../src/policy.cjs');
+const { ACCOUNTS, isAccountURL, isExternalURL, isSignInURL, addressFor, unreadFromTitle, isAllowedPermission } = require('../src/policy.cjs');
 
 const byId = Object.fromEntries(ACCOUNTS.map((account) => [account.id, account]));
 
@@ -87,6 +87,10 @@ test('YouTube, Reddit and Gmail run in Chrome inside the window on Windows; on a
   const [inside, outside] = process.platform === 'win32' ? [['youtube', 'reddit', 'gmail'], []] : [[], ['youtube', 'gmail']];
   // The footer arrows and loading on demand belong to pages Relay draws itself.
   assert.deepEqual([byId.reddit.browse, byId.reddit.lazy], Array(2).fill(process.platform !== 'win32'));
+  // Reddit's is Relay's own Chrome, which an assistant can use; the user's everyday one stays out of reach.
+  assert.deepEqual(ACCOUNTS.filter((account) => account.driven).map((account) => account.id), process.platform === 'win32' ? ['reddit'] : []);
+  assert.deepEqual(ACCOUNTS.filter((account) => account.tools).map((account) => account.id), ['reddit', 'browser']);
+  assert.deepEqual(['https://accounts.google.com/o/oauth2', 'https://appleid.apple.com/auth', 'https://accounts.google.com.evil.test/', 'nope'].map(isSignInURL), [true, true, false, false]);
   assert.deepEqual(ACCOUNTS.filter((account) => account.docked).map((account) => account.id), inside);
   assert.deepEqual(ACCOUNTS.filter((account) => account.external).map((account) => account.id), outside);
   assert.deepEqual(ACCOUNTS.filter((account) => account.media).map((account) => account.id), ['twitch', 'kick', 'reddit']);

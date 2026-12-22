@@ -10,10 +10,12 @@ const { createHistory } = require('../src/browser-history.cjs');
 const home = 'https://www.google.com/';
 function setup(t) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-history-'));
-  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const opened = [];
+  // Save first: a save still waiting would bring the folder back.
+  t.after(() => { for (const history of opened) history.flush(); fs.rmSync(folder, { recursive: true, force: true }); });
   let clock = 1000;
   const file = path.join(folder, 'people', 'browser-history.json');
-  return { file, open: () => createHistory({ file, home, now: () => ++clock }) };
+  return { file, open: () => { opened.push(createHistory({ file, home, now: () => ++clock })); return opened.at(-1); } };
 }
 const urls = (history, query) => history.list(query).visits.map((visit) => visit.url);
 

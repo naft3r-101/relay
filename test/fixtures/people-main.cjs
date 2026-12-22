@@ -40,7 +40,10 @@ app.on('session-created', ses => {
       'content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'none'" } });
   });
 });
+// A test copy that can't start says so in its output, never in a box on the user's screen.
+require('electron').dialog.showErrorBox = (title, text) => { console.error(title, text); app.exit(1); };
 require('../../src/chrome-dock.cjs').createDocks = () => ({
+  ask: async () => { throw Error('No Chrome in this test.'); }, onWindow() {},
   add: () => ({ show() {}, hide() {}, close() {}, cut() {}, focus() {}, open: async () => false }),
   finish: async () => {}
 });
