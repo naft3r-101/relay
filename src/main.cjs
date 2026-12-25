@@ -1031,6 +1031,8 @@ function showAlert(account) {
 function canBrowse(account, offset) {
   if (!account?.browse || !account.ready || ![-1, 1].includes(offset)) return false;
   if (account.driven) return !account.apart && (offset < 0 ? account.at.back : account.at.forward);
+  // The user's own Chrome doesn't say whether there is a page to go to. It ignores a step it can't take.
+  if (account.docked) return true;
   const history = account.view.webContents.navigationHistory;
   return history.canGoToOffset(offset) &&
     isAccountURL(account, history.getEntryAtIndex(history.getActiveIndex() + offset).url);
@@ -1039,8 +1041,9 @@ function canBrowse(account, offset) {
 function browse(offset) {
   const account = accounts.get(activeId);
   if (editing || !canBrowse(account, offset)) return;
-  if (account.driven) {
-    void account.chrome.go(offset).catch(() => {});
+  if (account.docked) {
+    if (account.driven) void account.chrome.go(offset).catch(() => {});
+    else account.dock.step(offset);
     account.dock.focus();
     return;
   }

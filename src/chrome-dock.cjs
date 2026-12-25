@@ -181,6 +181,8 @@ function createDocks({ win, folder = CHROME_FOLDER, radius, line: wantsLine = fa
         work: (on) => ask('work', { on }),
         focus: () => ask('focus'),
         reload: () => ask('reload'),
+        // Back (-1) or Forward (1), for a Chrome that Relay has no line into.
+        step: (offset) => ask('step', { offset }),
         close() {
           Object.assign(state, { isOpen: false, fullScreen: false });
           ask('close');

@@ -35,6 +35,8 @@ const WM_ENDSESSION = 0x16;
 const ENDSESSION_CLOSEAPP = 1;
 const SMTO_ABORTIFHUNG = 2;
 const WM_APPCOMMAND = 0x319;
+const APPCOMMAND_BROWSER_BACKWARD = 1;
+const APPCOMMAND_BROWSER_FORWARD = 2;
 const APPCOMMAND_BROWSER_REFRESH = 3;
 const HWND_MESSAGE = -3;
 const RGN_DIFF = 4;
@@ -408,6 +410,8 @@ function createDock(id) {
     },
     focus() { if (hwnd) windows().toFront(hwnd); },
     reload() { if (hwnd) windows().post(hwnd, WM_APPCOMMAND, hwnd, APPCOMMAND_BROWSER_REFRESH << 16); },
+    // Back or Forward, as a keyboard's or a mouse's own keys ask for them. Chrome ignores a step it can't take.
+    step({ offset }) { if (hwnd) windows().post(hwnd, WM_APPCOMMAND, hwnd, (offset < 0 ? APPCOMMAND_BROWSER_BACKWARD : APPCOMMAND_BROWSER_FORWARD) << 16); },
     close() {
       if (!hwnd) return;
       const open = hwnd;

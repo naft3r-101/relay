@@ -143,6 +143,22 @@ async function main() {
   await until('YouTube is back', onScreen('youtube'));
   console.log('PASS the link bubble goes with the site');
 
+  // The footer arrows ask Chrome for Back and Forward, the way a keyboard's own keys do. Gmail has none.
+  const start = site.url();
+  await site.goto('https://www.youtube.com/results?search_query=relay');
+  const results = site.url();
+  assert.notEqual(results, start);
+  for (const [arrow, address] of [['#site-back', start], ['#site-forward', results]]) {
+    await page.click(arrow);
+    await site.waitForURL(address, { timeout: 10000 });
+  }
+  await page.click('#tab-gmail');
+  await until('Gmail is on screen', onScreen('gmail'));
+  assert.equal(await page.isHidden('#site-nav'), true);
+  await page.click('#tab-youtube');
+  await until('YouTube is back again', onScreen('youtube'));
+  console.log('PASS the footer arrows go back and forward on YouTube');
+
   for (const step of ['minimize', 'restore', 'maximize', 'unmaximize', 'hide', 'show']) {
     await inMain(step);
     await until(step, ['minimize', 'hide'].includes(step) ? hidden : onScreen('youtube'));

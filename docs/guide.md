@@ -6,11 +6,11 @@
 
 ## Install
 
-- **Windows x64** — Download the `Relay-Setup-2.15.0.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
+- **Windows x64** — Download the `Relay-Setup-2.15.1.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
 - **Apple silicon** — [Build the disk image](build.md) on a Mac. Open the resulting DMG and drag Relay into Applications. The default build is unnotarized.
 - **From source** — Run `npm ci` and `npm start` in the repository. This uses a separate development profile. You’ll sign in again even if you use the installed app.
 
-The Windows 2.15.0 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.15.0.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
+The Windows 2.15.1 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.15.1.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
 
 ## Updates
 
@@ -37,7 +37,7 @@ Open a tab to connect its service. Use the gear to bring back any apps that are 
 | LinkedIn | Use your LinkedIn email and password. Third-party sign-in buttons leave the tab. The footer arrows go back and forward. |
 | Telegram | Scan the QR code from **Settings → Devices → Add Device** on your phone, or use your phone number. |
 | Discord | Enter your email and password or scan the QR code with Discord on your phone. |
-| Gmail and YouTube | Install Chrome. On Windows, Relay docks Chrome inside its window. On Mac, these apps open in separate Chrome windows. |
+| Gmail and YouTube | Install Chrome. On Windows, Relay docks Chrome inside its window, and the footer arrows go back and forward on YouTube. On Mac, these apps open in separate Chrome windows. |
 | Yahoo Mail and Outlook | Use your Yahoo email and password or your personal or Microsoft 365 Outlook account. |
 | Amazon Shopping | Sign in to Amazon.com. Use the footer arrows to move between pages. Other Amazon services open in your browser. |
 | Browser | Type an address or a search in the footer’s address field (Ctrl+L, ⌘L on a Mac) and press Enter. Any website opens in the tab, links included. The footer arrows go back and forward. The tab reopens on the last page you had open. The clock button (Ctrl+H, ⌘Y on a Mac) shows your history beside the page: search it, open a page again, remove one or clear them all. Sites here can’t use the camera, microphone, location or notifications. On Windows with Chrome installed, Browser runs in a Chrome of Relay’s own, docked inside its window. It doesn’t share your everyday Chrome’s sign-ins: sign in to your sites there once. At a Google or Apple sign-in, Relay offers to reopen Browser disconnected from AI assistants, because they can refuse a connected one. Sign in, then select **Done signing in** below the page. On Mac, or without Chrome, Relay draws the pages itself, and Google and Apple sign-in don’t work there. |

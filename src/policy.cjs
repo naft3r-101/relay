@@ -26,7 +26,7 @@ const ACCOUNTS = Object.freeze([
   // driven: that Chrome is Relay's own, with its own sign-ins, so an assistant can use the site.
   // tools: assistants use the browser_ tools here.
   // Google refuses to sign anyone in inside an app ("This browser or app may not be secure").
-  Object.freeze({ id: 'youtube', label: 'YouTube', title: 'YouTube', kind: 'youtube', brand: '#ff0033', docked: process.platform === 'win32', external: process.platform !== 'win32', url: 'https://www.youtube.com/', partition: 'persist:youtube', hosts: Object.freeze(['.youtube.com']) }),
+  Object.freeze({ id: 'youtube', label: 'YouTube', title: 'YouTube', kind: 'youtube', brand: '#ff0033', docked: process.platform === 'win32', external: process.platform !== 'win32', browse: process.platform === 'win32', url: 'https://www.youtube.com/', partition: 'persist:youtube', hosts: Object.freeze(['.youtube.com']) }),
   // media: for watching and browsing, not chatting. These tabs load the first time they are opened (Twitch's and
   // Kick's front pages start playing a stream by themselves), a number in their title isn't unread
   // messages, and assistants can't send there.

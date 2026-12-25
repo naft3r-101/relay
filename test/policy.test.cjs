@@ -110,6 +110,8 @@ test('YouTube, Reddit and Gmail run in Chrome inside the window on Windows; on a
   const [inside, outside] = process.platform === 'win32' ? [['youtube', 'reddit', 'gmail'], []] : [[], ['youtube', 'gmail']];
   // The footer arrows and loading on demand belong to pages Relay draws itself.
   assert.deepEqual([byId.reddit.browse, byId.reddit.lazy], Array(2).fill(process.platform !== 'win32'));
+  // YouTube's arrows ask Chrome itself, so it has them where it is docked.
+  assert.deepEqual(ACCOUNTS.filter((account) => account.docked && !account.driven && account.browse).map((account) => account.id), process.platform === 'win32' ? ['youtube'] : []);
   // Reddit's is Relay's own Chrome, which an assistant can use; the user's everyday one stays out of reach.
   assert.deepEqual(others.filter((account) => account.driven).map((account) => account.id), process.platform === 'win32' ? ['reddit'] : []);
   assert.deepEqual(ACCOUNTS.filter((account) => account.tools).map((account) => account.id), ['reddit', 'browser']);
