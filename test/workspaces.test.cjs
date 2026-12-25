@@ -47,7 +47,7 @@ test('unknown workspaces, broken preferences and an empty bar fall back to valid
   assert.deepEqual(settings.workspaces.work.mutedApps, []);
   assert.equal(settings.workspaces.personal.activeId, 'personal');
   const media = settings.workspaces.entertainment;
-  assert.deepEqual(tabOrder(media), ['youtube', 'twitch', 'kick', 'reddit']);
+  assert.deepEqual(tabOrder(media), ['youtube', 'twitch', 'kick', 'reddit', 'fandango']);
   // On a Mac YouTube opens outside Relay, so the first tab that shows here is Twitch.
   assert.equal(media.activeId, process.platform === 'win32' ? 'youtube' : 'twitch');
   assert.equal(media.theme, 'city');

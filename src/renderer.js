@@ -20,6 +20,7 @@ const tips = {
     : ['Sign in once.', 'Reddit runs in a Chrome of Relay’s own, apart from yours. For Google or Apple, Relay offers to reopen it first. You stay signed in.'],
   youtube: ['The same login as Chrome.', 'YouTube runs in your own Chrome here, so you’re signed in if you are there.'],
   gmail: ['The same login as Chrome.', 'Gmail runs in your own Chrome here, so you’re signed in if you are there.'],
+  fandango: ['The same login as Chrome.', 'Fandango runs in your own Chrome here, so you’re signed in if you are there. Use the arrows below to go back and forward.'],
   yahoo: ['Sign in once.', 'Press Sign in, then use your Yahoo email and password. Sign in with Google can’t sign this tab in.'],
   outlook: ['Sign in once.', 'Use your Outlook, Hotmail or Microsoft 365 email. This tab keeps you signed in, even after a restart.']
 };

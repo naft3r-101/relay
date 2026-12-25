@@ -72,6 +72,35 @@
     .toolbar { gap: 8px; padding-inline: 14px; }
   }
 }
+/* A seventeenth needs each of those steps sooner, and narrower buttons in the narrowest window. */
+.app-header:has(:nth-child(17 of .account-tab:not([hidden]))) {
+  @media (max-width: 1516px) {
+    .session-note { display: none; }
+    #frame-scene { right: 342px; }
+  }
+  @media (max-width: 1358px) {
+    .help-button { width: 34px; padding: 0; border: none; background: transparent; }
+    .help-button span { position: absolute; clip-path: inset(50%); }
+    #frame-scene { right: 264px; }
+  }
+  @media (max-width: 1260px) {
+    .tabs { gap: 2px; }
+    .account-tab { width: 40px; }
+  }
+  @media (max-width: 1160px) {
+    .toolbar-actions { gap: 2px; }
+    .action-divider { display: none; }
+    .toolbar { gap: 12px; padding-inline: 18px; }
+  }
+  @media (max-width: 1098px) {
+    .tabs { gap: 0; }
+    .tab-divider { margin-inline: 1px; }
+    .toolbar { gap: 8px; padding-inline: 14px; }
+  }
+  @media (max-width: 1010px) {
+    .account-tab { width: 37px; }
+  }
+}
 /* In a wide window the artwork starts after the icons of a long bar. */
 @media (min-width: 1900px) {
   .app-header:has(:nth-child(14 of .account-tab:not([hidden]))) #frame-scene { left: 905px; }

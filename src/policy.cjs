@@ -36,6 +36,9 @@ const ACCOUNTS = Object.freeze([
   // would take it out of this window, so there it stays a tab, for Reddit's own login. redd.it holds
   // Reddit's own pictures and videos. The tab's links to other sites go to the browser.
   Object.freeze({ id: 'reddit', label: 'Reddit', title: 'Reddit', kind: 'reddit', brand: '#ff4500', tools: true, docked: process.platform === 'win32', driven: process.platform === 'win32', browse: process.platform !== 'win32', media: true, lazy: process.platform !== 'win32', url: 'https://www.reddit.com/', partition: 'persist:reddit', hosts: Object.freeze(['.reddit.com', '.redd.it']) }),
+  // Fandango has a sign-in of its own, by email. It runs in Chrome like YouTube, on the sign-in the
+  // user has there, with the same footer arrows.
+  Object.freeze({ id: 'fandango', label: 'Fandango', title: 'Fandango', kind: 'fandango', brand: '#ff7300', docked: process.platform === 'win32', external: process.platform !== 'win32', browse: process.platform === 'win32', url: 'https://www.fandango.com/', partition: 'persist:fandango', hosts: Object.freeze(['.fandango.com']) }),
   // Google's refusal covers Gmail too, so it opens in Chrome like YouTube.
   Object.freeze({ id: 'gmail', label: 'Gmail', title: 'Gmail', kind: 'gmail', brand: '#ea4335', docked: process.platform === 'win32', external: process.platform !== 'win32', url: 'https://mail.google.com/mail/', partition: 'persist:gmail', hosts: Object.freeze(['mail.google.com']) }),
   // mail: assistants can read these but not send.

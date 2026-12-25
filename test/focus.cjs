@@ -121,7 +121,8 @@ async function checkBar(ids, selected) {
   assert.deepEqual(layout.keys, ids.map((id, i) => i < 9 ? modifier + '+' + (i + 1) : null));
   assert.equal(layout.hiddenKeys, 0);
   assert.equal(layout.panel.top, 88);
-  assert.ok(layout.tabs.every(t => t.width === (layout.width <= (ids.length >= 16 ? 1200 : ids.length >= 12 ? 1100 : 0) ? 40 : 44) && t.right < layout.gear.left && t.bottom < layout.panel.top));
+  const tabWidth = ids.length >= 17 && layout.width <= 1010 ? 37 : layout.width <= (ids.length >= 17 ? 1260 : ids.length >= 16 ? 1200 : ids.length >= 12 ? 1100 : 0) ? 40 : 44;
+  assert.ok(layout.tabs.every(t => t.width === tabWidth && t.right < layout.gear.left && t.bottom < layout.panel.top));
   assert.ok(layout.gear.right < layout.actions.left && layout.actions.right <= layout.width, `Settings ends at ${layout.gear.right}, controls span ${layout.actions.left} to ${layout.actions.right} at ${layout.width}px`);
   assert.ok(layout.scene.right <= layout.actions.left + 1, `Artwork ends at ${layout.scene.right}, controls start at ${layout.actions.left} at ${layout.width}px`);
   assert.ok(layout.focus.width >= 80 && layout.focus.top >= 40 && layout.focus.bottom < layout.panel.top);
@@ -331,7 +332,7 @@ async function checkEntertainmentOnly(file) {
   await fs.mkdir(results, { recursive: true });
   profile = await fs.mkdtemp(path.join(os.tmpdir(), 'relay-focus-'));
   const file = path.join(profile, 'settings.json');
-  const grouped = ['personal', 'messenger', 'instagram', 'telegram', 'discord', 'business', 'linkedin', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser', 'youtube', 'twitch', 'kick', 'reddit'];
+  const grouped = ['personal', 'messenger', 'instagram', 'telegram', 'discord', 'business', 'linkedin', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser', 'youtube', 'twitch', 'kick', 'reddit', 'fandango'];
   const initial = { claudeAccess: false, theme: 'orbit', themeMotion: false, activeId: 'twitch',
     allowedMedia: { business: ['audio'] }, groupApps: true };
   await fs.writeFile(file, JSON.stringify(initial));
@@ -354,7 +355,7 @@ async function checkEntertainmentOnly(file) {
   await checkMode('dnd');
   console.log('PASS keyboard navigation, Escape, Enter and outside click');
   // The wider toolbar adds the session note and a full Linking help label.
-  for (const width of [1466, 1411, 1380, 1311, 1211, 1201, 1151, 1101, 1051, 1011, 960]) {
+  for (const width of [1517, 1466, 1411, 1380, 1359, 1311, 1261, 1211, 1201, 1161, 1151, 1101, 1099, 1051, 1011, 960]) {
     await application.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setSize(width, 680), width);
     await page.waitForFunction(width => innerWidth === width, width);
     await checkBar(grouped, 'twitch');

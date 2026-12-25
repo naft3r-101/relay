@@ -142,14 +142,14 @@ const renderPrompt = (() => {
   })();
 
   function helpTopics(shared) {
-    const chrome = apple ? 'Gmail and YouTube open in separate Chrome windows using your Chrome sign-in.'
-      : shared ? 'Gmail, YouTube and Reddit use a separate Chrome profile for each person. Sign in the first time you open them.'
-        : 'Gmail and YouTube use your Chrome sign-in inside Relay. Reddit runs in a Chrome of Relay’s own: sign in there once, with Google if you like.';
+    const chrome = apple ? 'Gmail, YouTube and Fandango open in separate Chrome windows using your Chrome sign-in.'
+      : shared ? 'Gmail, YouTube, Fandango and Reddit use a separate Chrome profile for each person. Sign in the first time you open them.'
+        : 'Gmail, YouTube and Fandango use your Chrome sign-in inside Relay. Reddit runs in a Chrome of Relay’s own: sign in there once, with Google if you like.';
     const topics = [
       ['WhatsApp and WhatsApp Business', 'Choose Personal in Relay. On your phone, open WhatsApp → Settings (or ⋮) → Linked devices → Link a device. Scan the QR code on your computer. For Business, repeat with WhatsApp Business.'],
       ['Messenger, Instagram and LinkedIn', 'Use your Facebook or Instagram account for Messenger and Instagram. Sign in to LinkedIn with your LinkedIn email and password.'],
       ['Telegram and Discord', 'For Telegram, open Settings → Devices → Add Device on your phone and scan the QR code. For Discord, sign in with email and password or scan the QR code with the Discord app.'],
-      ['Mail, video and the web', chrome + ' Sign in to Yahoo Mail and Outlook with your email and password. ' + (apple ? 'Twitch, Kick and Reddit' : 'Twitch and Kick') + ' work without signing in. Amazon Shopping has its own login. Browser opens any website: type an address or a search in the field at the bottom (' + (apple ? '⌘L' : 'Ctrl+L') + '). It reopens on the last page, and its clock button (' + (apple ? '⌘Y' : 'Ctrl+H') + ') shows your history. In Browser, Amazon, ' + (apple ? 'Reddit, ' : '') + 'Messenger, Instagram, LinkedIn, Twitch and Kick, use the arrows at the bottom to go back or forward.'],
+      ['Mail, video and the web', chrome + ' Sign in to Yahoo Mail and Outlook with your email and password. ' + (apple ? 'Twitch, Kick and Reddit' : 'Twitch and Kick') + ' work without signing in. Amazon Shopping has its own login. Browser opens any website: type an address or a search in the field at the bottom (' + (apple ? '⌘L' : 'Ctrl+L') + '). It reopens on the last page, and its clock button (' + (apple ? '⌘Y' : 'Ctrl+H') + ') shows your history. In Browser, Amazon, ' + (apple ? 'Reddit, ' : 'YouTube, Fandango, ') + 'Messenger, Instagram, LinkedIn, Twitch and Kick, use the arrows at the bottom to go back or forward.'],
       ['Shortcuts and closing Relay', (apple ? 'Close the window to keep Relay in the Dock. Press ⌘Q to quit.' : 'Close the window to keep Relay in the tray. To quit, right-click the tray icon and choose Quit.') +
         ' Locking closes tabs and pauses notifications. Drag tabs to reorder them. Use ' + (apple ? '⌘1 to ⌘9' : 'Ctrl+1 to Ctrl+9') + ' to choose a tab, Ctrl+Tab to switch, and ' + (apple ? '⌘R' : 'Ctrl+R') + ' to reload.']
     ];

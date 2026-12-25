@@ -66,7 +66,7 @@
   background: radial-gradient(ellipse 72% 64% at 50% 0%, color-mix(in srgb, var(--control) 5%, transparent), transparent);
 }
 /* Give each page the same space so navigation stays under the pointer. */
-.settings-inner { margin: auto; width: 100%; max-width: 996px; min-height: min(100%, 590px); }
+.settings-inner { margin: auto; width: 100%; max-width: 996px; min-height: min(100%, 638px); }
 .settings-head, #editor, #notifications { max-width: 760px; margin-inline: auto; }
 .settings-inner:has(#themes:not([hidden])) .settings-head { max-width: 996px; }
 .settings-head {
@@ -407,9 +407,9 @@ relay-picker { display: block; min-width: 0; }
   .scenes-head { flex-wrap: wrap; row-gap: 4px; }
   #motion-note { order: 1; width: 100%; }
 }
-@media (max-height: 760px) {
+@media (max-height: 810px) {
   .settings { padding-block: 15px; }
-  .settings-inner { min-height: min(100%, 530px); }
+  .settings-inner { min-height: min(100%, 570px); }
   .settings-head { margin-bottom: 16px; }
   .editor-head { margin-bottom: 14px; }
   .app-category .app-row { flex-basis: 41px; }
@@ -417,6 +417,14 @@ relay-picker { display: block; min-width: 0; }
   .scenes-head { margin-top: 12px; }
   .theme-grid { gap: 10px; }
   #scenes .scene { height: 76px; }
+}
+/* Seven apps share the last column of the Apps page, so the smallest window gets shorter rows. */
+@media (max-height: 720px) {
+  .settings { padding-block: 12px; }
+  .settings-inner { min-height: min(100%, 534px); }
+  .editor .app-list { row-gap: 8px; }
+  .app-category .app-row { flex-basis: 37px; }
+  .app-row :is(.tab-icon, .tab-icon svg) { width: 28px; height: 28px; }
 }
 
 /* The header settles first. On a page change only the new section enters. */

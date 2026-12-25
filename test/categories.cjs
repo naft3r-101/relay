@@ -13,7 +13,7 @@ const groups = {
   Work: ['business', 'linkedin'],
   Mail: ['gmail', 'yahoo', 'outlook'],
   Web: ['amazon', 'browser'],
-  Entertainment: ['youtube', 'twitch', 'kick', 'reddit']
+  Entertainment: ['youtube', 'twitch', 'kick', 'reddit', 'fandango']
 };
 const initial = Object.values(groups).flat();
 const errors = [];
@@ -79,8 +79,8 @@ async function checkBar(ids, grouped) {
   const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
   for (const [i, tab] of layout.tabs.entries()) {
     assert.equal(tab.key, i < 9 ? `${modifier}+${i + 1}` : null);
-    assert.equal(tab.width, ids.length < 12 ? 44 : 40); // A full bar closes up in this narrow window.
-    assert.ok(tab.bottom < layout.panel.top && tab.right <= (layout.tabs[i + 1]?.left ?? layout.gear.left - 1), tab.id); // Sixteen tabs touch; their icons don't.
+    assert.equal(tab.width, ids.length < 12 ? 44 : ids.length < 17 ? 40 : 37); // A full bar closes up in this narrow window.
+    assert.ok(tab.bottom < layout.panel.top && tab.right <= (layout.tabs[i + 1]?.left ?? layout.gear.left - 1), tab.id); // A full bar's tabs touch; their icons don't.
   }
   assert.ok(layout.gear.right < layout.actions.left && layout.actions.right <= layout.width);
   const names = grouped ? Object.keys(groups).filter(name => groups[name].some(id => ids.includes(id))) : [];
@@ -147,7 +147,7 @@ async function drag(from, to) {
   assert.ok(badge.y >= switcher.y + switcher.height);
   assert.equal(await page.getAttribute('#tab-personal', 'aria-description'), 'Communication');
   assert.equal(await page.textContent('#unread-personal'), '9+');
-  console.log('PASS sixteen icons and four dividers fit the minimum window with Settings and themes');
+  console.log('PASS seventeen icons and four dividers fit the minimum window with Settings and themes');
 
   await toggle('app-personal', false);
   assert.equal((await state()).activeId, 'messenger');
@@ -157,7 +157,7 @@ async function drag(from, to) {
   await checkBar(initial.slice(1).filter(id => !groups.Work.includes(id)), true);
   assert.equal(await page.textContent('#heading-Work span'), '0 of 2');
   await toggle('app-linkedin', true);
-  for (const id of ['instagram', 'telegram', 'discord', ...groups.Mail, ...groups.Web, 'youtube', 'kick', 'reddit']) await toggle('app-' + id, false);
+  for (const id of ['instagram', 'telegram', 'discord', ...groups.Mail, ...groups.Web, 'youtube', 'kick', 'reddit', 'fandango']) await toggle('app-' + id, false);
   await checkBar(['messenger', 'linkedin', 'twitch'], true);
   await screenshot('categories-sparse');
   await toggle('app-linkedin', false);
@@ -188,7 +188,7 @@ async function drag(from, to) {
   await toggle('group-apps', false);
   await checkBar(custom, false);
   await toggle('group-apps', true);
-  await toggle('app-reddit', false);
+  await toggle('app-fandango', false);
   console.log('PASS drag, keyboard moves, focus, shortcut order and reversible grouping');
 
   await application.close();

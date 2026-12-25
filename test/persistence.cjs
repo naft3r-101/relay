@@ -11,7 +11,7 @@ const path = require('node:path');
 const { ACCOUNTS } = require('../src/policy.cjs');
 
 const runFile = promisify(execFile);
-// YouTube, Gmail and, on Windows, Reddit run in Chrome, so they keep nothing here.
+// YouTube, Gmail, Fandango and, on Windows, Reddit run in Chrome, so they keep nothing here.
 const SITES = ACCOUNTS.filter((account) => !account.external && !account.docked);
 const PARTITIONS = SITES.map(({ id, partition }) => ({ id, partition }));
 const project = path.resolve(__dirname, '..');

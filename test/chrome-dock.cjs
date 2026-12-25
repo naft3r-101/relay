@@ -89,7 +89,7 @@ async function until(what, test) {
   while (Date.now() < deadline) {
     const { activeId, accounts } = await page.evaluate(() => window.duo.getState());
     const windows = await look();
-    seen = { activeId, youtube: accounts.find(({ id }) => id === 'youtube'), gmail: accounts.find(({ id }) => id === 'gmail'), docked: windows.filter((win) => win.docked), others: windows.filter((win) => !win.docked) };
+    seen = { activeId, youtube: accounts.find(({ id }) => id === 'youtube'), gmail: accounts.find(({ id }) => id === 'gmail'), fandango: accounts.find(({ id }) => id === 'fandango'), docked: windows.filter((win) => win.docked), others: windows.filter((win) => !win.docked) };
     if (test(seen)) return seen;
     await wait(100);
   }
@@ -186,12 +186,29 @@ async function main() {
   assert.match(closed.gmail.error, /was closed/);
   await page.click('#retry');
   await until('Gmail opened again', onScreen('gmail'));
+  // Fandango runs in Chrome the same way, with the same arrows.
+  await page.click('#tab-fandango');
+  await until('Fandango is on screen', (seen) => onScreen('fandango')(seen) && seen.docked.length === 3);
+  // Playwright hears of the new window a moment later.
+  let movies;
+  for (let tries = 0; !(movies = devtools.contexts().flatMap((context) => context.pages()).find((tab) => tab.url().includes('fandango.com'))) && tries < 100; tries += 1) await wait(100);
+  const front = movies.url();
+  await movies.goto('https://www.fandango.com/accounts/sign-in');
+  const signIn = movies.url();
+  assert.notEqual(signIn, front);
+  for (const [arrow, address] of [['#site-back', front], ['#site-forward', signIn]]) {
+    await page.click(arrow);
+    await movies.waitForURL(address, { timeout: 10000 });
+  }
+  await page.click('#tab-gmail');
+  await until('Gmail after Fandango', onScreen('gmail'));
+  console.log('PASS Fandango opens in Chrome too, with the footer arrows');
   await chooseMode('focus');
-  await until('Focus closes YouTube and keeps Gmail', (seen) => onScreen('gmail')(seen) && seen.docked.length === 1);
+  await until('Focus closes YouTube and Fandango, and keeps Gmail', (seen) => onScreen('gmail')(seen) && seen.docked.length === 1);
   await chooseMode('normal');
   await page.click('#tab-youtube');
   await until('YouTube after Focus', (seen) => onScreen('youtube')(seen) && seen.docked.length === 2);
-  console.log('PASS a notification brings Gmail forward, a closed window opens again, and Focus closes only YouTube');
+  console.log('PASS a notification brings Gmail forward, a closed window opens again, and Focus closes only YouTube and Fandango');
 
   // The process that places the windows dies: Relay carries on and can open them again.
   const helper = await application.evaluate(({ app }) => app.getAppMetrics().find((metric) => metric.name === 'Relay Chrome windows').pid);

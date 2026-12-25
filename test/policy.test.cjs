@@ -7,7 +7,7 @@ const { ACCOUNTS, isAccountURL, isExternalURL, isSignInURL, isSignInPage, signIn
 const byId = Object.fromEntries(ACCOUNTS.map((account) => [account.id, account]));
 
 test('every tab uses its own persistent session', () => {
-  assert.deepEqual(ACCOUNTS.map((account) => account.id), ['personal', 'business', 'messenger', 'instagram', 'linkedin', 'telegram', 'discord', 'youtube', 'twitch', 'kick', 'reddit', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser']);
+  assert.deepEqual(ACCOUNTS.map((account) => account.id), ['personal', 'business', 'messenger', 'instagram', 'linkedin', 'telegram', 'discord', 'youtube', 'twitch', 'kick', 'reddit', 'fandango', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser']);
   assert.equal(new Set(ACCOUNTS.map((account) => account.partition)).size, ACCOUNTS.length);
   for (const account of ACCOUNTS) {
     assert.ok(account.partition.startsWith('persist:'));
@@ -104,14 +104,14 @@ test('Discord allows only discord.com', () => {
   for (const url of ['https://discord.gg/invite', 'https://support.discord.com/hc', 'https://cdn.discordapp.com/x.png', 'https://discord.com.evil.test/', 'http://discord.com/app', 'https://discord.com:8443/app', 'https://web.telegram.org/a/']) assert.equal(isAccountURL(byId.discord, url), false, url);
 });
 
-test('YouTube, Reddit and Gmail run in Chrome inside the window on Windows; on a Mac Reddit is a tab', () => {
+test('YouTube, Reddit, Fandango and Gmail run in Chrome inside the window on Windows; on a Mac Reddit is a tab', () => {
   // Browser joins them when Chrome is installed: see its own test above.
   const others = ACCOUNTS.filter((account) => account.id !== 'browser');
-  const [inside, outside] = process.platform === 'win32' ? [['youtube', 'reddit', 'gmail'], []] : [[], ['youtube', 'gmail']];
+  const [inside, outside] = process.platform === 'win32' ? [['youtube', 'reddit', 'fandango', 'gmail'], []] : [[], ['youtube', 'fandango', 'gmail']];
   // The footer arrows and loading on demand belong to pages Relay draws itself.
   assert.deepEqual([byId.reddit.browse, byId.reddit.lazy], Array(2).fill(process.platform !== 'win32'));
-  // YouTube's arrows ask Chrome itself, so it has them where it is docked.
-  assert.deepEqual(ACCOUNTS.filter((account) => account.docked && !account.driven && account.browse).map((account) => account.id), process.platform === 'win32' ? ['youtube'] : []);
+  // YouTube's and Fandango's arrows ask Chrome itself, so they have them where they are docked.
+  assert.deepEqual(ACCOUNTS.filter((account) => account.docked && !account.driven && account.browse).map((account) => account.id), process.platform === 'win32' ? ['youtube', 'fandango'] : []);
   // Reddit's is Relay's own Chrome, which an assistant can use; the user's everyday one stays out of reach.
   assert.deepEqual(others.filter((account) => account.driven).map((account) => account.id), process.platform === 'win32' ? ['reddit'] : []);
   assert.deepEqual(ACCOUNTS.filter((account) => account.tools).map((account) => account.id), ['reddit', 'browser']);

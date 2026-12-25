@@ -6,11 +6,11 @@
 
 ## Install
 
-- **Windows x64** — Download the `Relay-Setup-2.15.1.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
+- **Windows x64** — Download the `Relay-Setup-2.16.0.exe` installer from [GitHub Releases](https://github.com/naft3r-101/relay/releases/latest). Choose **Quit Relay** from the tray menu before upgrading an older installation. Run the installer and open Relay from the desktop shortcut or Start menu. The setup wizard installs for your current Windows user by default. Existing logins use the same Relay storage folder. The portable app shares that profile, so quit one before opening the other.
 - **Apple silicon** — [Build the disk image](build.md) on a Mac. Open the resulting DMG and drag Relay into Applications. The default build is unnotarized.
 - **From source** — Run `npm ci` and `npm start` in the repository. This uses a separate development profile. You’ll sign in again even if you use the installed app.
 
-The Windows 2.15.1 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.15.1.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
+The Windows 2.16.0 installer is unsigned. Windows may display an unknown publisher warning. To check the download in PowerShell, open its folder and run `Get-FileHash .\Relay-Setup-2.16.0.exe -Algorithm SHA256`. Compare the result with the SHA-256 in the release notes. A checksum verifies file integrity. It does not authenticate the publisher.
 
 ## Updates
 
@@ -37,14 +37,14 @@ Open a tab to connect its service. Use the gear to bring back any apps that are 
 | LinkedIn | Use your LinkedIn email and password. Third-party sign-in buttons leave the tab. The footer arrows go back and forward. |
 | Telegram | Scan the QR code from **Settings → Devices → Add Device** on your phone, or use your phone number. |
 | Discord | Enter your email and password or scan the QR code with Discord on your phone. |
-| Gmail and YouTube | Install Chrome. On Windows, Relay docks Chrome inside its window, and the footer arrows go back and forward on YouTube. On Mac, these apps open in separate Chrome windows. |
+| Gmail, YouTube and Fandango | Install Chrome. On Windows, Relay docks Chrome inside its window, and the footer arrows go back and forward on YouTube and Fandango. On Mac, these apps open in separate Chrome windows. Sign in to Fandango with your Fandango email and password. |
 | Yahoo Mail and Outlook | Use your Yahoo email and password or your personal or Microsoft 365 Outlook account. |
 | Amazon Shopping | Sign in to Amazon.com. Use the footer arrows to move between pages. Other Amazon services open in your browser. |
 | Browser | Type an address or a search in the footer’s address field (Ctrl+L, ⌘L on a Mac) and press Enter. Any website opens in the tab, links included. The footer arrows go back and forward. The tab reopens on the last page you had open. The clock button (Ctrl+H, ⌘Y on a Mac) shows your history beside the page: search it, open a page again, remove one or clear them all. Sites here can’t use the camera, microphone, location or notifications. On Windows with Chrome installed, Browser runs in a Chrome of Relay’s own, docked inside its window. It doesn’t share your everyday Chrome’s sign-ins: sign in to your sites there once. At a Google or Apple sign-in, Relay offers to reopen Browser disconnected from AI assistants, because they can refuse a connected one. Sign in, then select **Done signing in** below the page. On Mac, or without Chrome, Relay draws the pages itself, and Google and Apple sign-in don’t work there. |
 | Twitch and Kick | Watch without signing in or enter the service’s own username and password. The footer arrows go back and forward between streams. |
 | Reddit | Browse without signing in. On Windows, install Chrome: Reddit runs in a Chrome of Relay’s own, docked inside its window, so an assistant can use it. It doesn’t share your everyday Chrome’s sign-ins: sign in there once. When you choose **Continue with Google** or **Continue with Apple**, Relay offers to reopen Reddit disconnected from AI assistants, because they can refuse a connected one. Choose it again there and sign in. On Mac, Reddit is a tab with its own login: use your Reddit username or email and password, as Google and Apple sign-in don’t work there. |
 
-Gmail and YouTube normally use your existing Chrome sign-in in the installed Windows app. Reddit and Browser each have their own from the start. Once you enable PINs, each Relay profile gets its own Chrome folder. You may need to sign in again. Relay can’t reset these Chrome logins. Gmail’s own notification settings apply.
+Gmail, YouTube and Fandango normally use your existing Chrome sign-in in the installed Windows app. Reddit and Browser each have their own from the start. Once you enable PINs, each Relay profile gets its own Chrome folder. You may need to sign in again. Relay can’t reset these Chrome logins. Gmail’s own notification settings apply.
 
 ## Sessions and PINs
 
@@ -56,7 +56,7 @@ With one profile, **Type your PIN** appears immediately. Start typing without cl
 
 In **Settings → Sessions → Auto-lock when computer is idle**, each profile can choose a delay from 30 seconds to 30 minutes, or **Never**. A checkmark shows the saved delay. Use the arrow keys and **Enter** to choose a new delay, or press **Esc** to close the list without changing it. The timer measures inactivity across the computer. Minimize and tray locking are on by default. Use **Edit PIN** to change your own PIN. With one profile, choose **Turn off PIN**, type your current PIN and confirm with **Turn off PIN**. The fourth digit alone never turns off protection. Canceling clears the digits and leaves your PIN in place.
 
-Each Windows profile in Relay uses a separate Chrome folder for Gmail, YouTube, Reddit and Browser while PINs are on. You may need to sign in again. Each PIN profile starts with AI access off. Locking Relay disconnects assistants. Windows accounts, external browsers and downloaded files are outside the Relay lock. Use separate computer accounts if you need protection from someone who can read or modify local files.
+Each Windows profile in Relay uses a separate Chrome folder for Gmail, YouTube, Fandango, Reddit and Browser while PINs are on. You may need to sign in again. Each PIN profile starts with AI access off. Locking Relay disconnects assistants. Windows accounts, external browsers and downloaded files are outside the Relay lock. Use separate computer accounts if you need protection from someone who can read or modify local files.
 
 ### If you forget your PIN
 
@@ -72,19 +72,19 @@ Choose **Default**, **Work**, **Personal** or **Entertainment** in the title bar
 
 Select a workspace and use the gear to change **Apps**, **Themes** or **Notifications**. You can switch workspaces while Settings is open. Turn **Allow notifications** off to silence a workspace without changing individual app switches. Entertainment starts with alerts off. Muted apps still show unread counts. Only apps on the current bar contribute to the total.
 
-Workspaces share the same accounts. Switching hides and silences other apps without reloading them or clearing drafts. A hidden Twitch or Kick stream can keep playing silently; YouTube closes, because Relay can't mute Chrome, and opens again when you come back to it. Signing out or resetting a login affects that account in every workspace.
+Workspaces share the same accounts. Switching hides and silences other apps without reloading them or clearing drafts. A hidden Twitch or Kick stream can keep playing silently; YouTube and Fandango close, because Relay can't mute Chrome, and open again when you come back to them. Signing out or resetting a login affects that account in every workspace.
 
 ## Apps and appearance
 
 Open the **Settings** gear at the end of the bar and choose **Apps** to add or remove apps. You can also use **More options → Add or remove apps…** or right-click a tab to remove it. Removing an app from Default stops it until you restore it or use it in another workspace. Removing an app from another workspace hides and silences it. Both keep your login. **Reset login** in **More options** signs one out. At least one app that shows in the window stays.
 
-New profiles start with **Group by category** on. **Communication** includes Personal WhatsApp, Messenger, Instagram, Telegram and Discord. **Work** includes Business WhatsApp and LinkedIn. **Mail** includes Gmail, Yahoo Mail and Outlook. **Web** includes Amazon and Browser. **Entertainment** includes YouTube, Twitch, Kick and Reddit. Thin lines separate groups on the bar. **Settings → Apps** shows the category names, even for groups with no apps on the bar.
+New profiles start with **Group by category** on. **Communication** includes Personal WhatsApp, Messenger, Instagram, Telegram and Discord. **Work** includes Business WhatsApp and LinkedIn. **Mail** includes Gmail, Yahoo Mail and Outlook. **Web** includes Amazon and Browser. **Entertainment** includes YouTube, Twitch, Kick, Reddit and Fandango. Thin lines separate groups on the bar. **Settings → Apps** shows the category names, even for groups with no apps on the bar.
 
 The toolbar shows your current mode. Open **Normal** beside Settings to choose a mode. Use the arrow keys and **Enter** to select, or **Esc** to cancel.
 
 - **Normal** follows the active workspace’s saved alert settings.
 - **Do Not Disturb** pauses desktop alerts from Relay. Tabs, playback and unread badges stay available. It does not control alerts from Chrome or other apps.
-- **Focus** hides and mutes Entertainment (YouTube closes, and on Windows Reddit too) and pauses Communication and Entertainment alerts. Work and Mail follow your usual settings. If your current tab disappears, Relay shows a Work app first, then another visible app. If only Entertainment is enabled, choose apps or exit Focus from the empty view.
+- **Focus** hides and mutes Entertainment (YouTube and Fandango close, and on Windows Reddit too) and pauses Communication and Entertainment alerts. Work and Mail follow your usual settings. If your current tab disappears, Relay shows a Work app first, then another visible app. If only Entertainment is enabled, choose apps or exit Focus from the empty view.
 
 The mode stays in effect across workspaces. Choose **Normal** to return to your saved settings. Leaving Focus restores the hidden tab unless you chose another one. Relay keeps edits to your app list and order. Paused alerts do not replay. Locking or quitting resets the mode to Normal.
 
@@ -116,7 +116,7 @@ For an illustrated frame, choose **Aurora**, **City Lights** or **Orbit** for da
 | Zoom in, out or reset | Ctrl+Plus, Ctrl+Minus, Ctrl+0 | ⌘+, ⌘−, ⌘0 |
 | Close Settings | Esc | Esc |
 
-When the open tab isn’t at its normal size, the status bar shows its zoom level, such as **120%**, with − and + buttons and **Reset to 100%**. Each tab keeps its own zoom. YouTube, Gmail and, on Windows, Reddit zoom inside Chrome instead.
+When the open tab isn’t at its normal size, the status bar shows its zoom level, such as **120%**, with − and + buttons and **Reset to 100%**. Each tab keeps its own zoom. YouTube, Gmail, Fandango and, on Windows, Reddit zoom inside Chrome instead.
 
 ## Memory saver
 
@@ -124,7 +124,7 @@ Turn on **Settings → Apps → Memory saver** to start Relay with just the sele
 
 Turning it on leaves open pages alone. To free memory now, choose **Sleep other apps…** and review the list. Save drafts and finish calls first. **Put to sleep** closes those pages across workspaces and stops their playback. Relay keeps your sign-ins and leaves the selected app and Chrome windows open. Hover over a tab to see if it’s sleeping. Select it to load it again.
 
-Turn Memory saver off to load the current workspace’s chat and mail apps automatically. Gmail, YouTube and, on Windows, Reddit and Browser still use Chrome. Shopping, Browser and video tabs still load when selected.
+Turn Memory saver off to load the current workspace’s chat and mail apps automatically. Gmail, YouTube, Fandango and, on Windows, Reddit and Browser still use Chrome. Shopping, Browser and video tabs still load when selected.
 
 ## Alerts and background activity
 

@@ -1,7 +1,7 @@
 {
   "name": "relay",
-  "version": "2.15.1",
-  "description": "Personal and Business WhatsApp, Messenger, Instagram, LinkedIn, Telegram, Discord, YouTube, Twitch, Kick, Reddit, Gmail, Yahoo Mail, Outlook, Amazon and a web browser together in one desktop window.",
+  "version": "2.16.0",
+  "description": "Personal and Business WhatsApp, Messenger, Instagram, LinkedIn, Telegram, Discord, YouTube, Twitch, Kick, Reddit, Fandango, Gmail, Yahoo Mail, Outlook, Amazon and a web browser together in one desktop window.",
   "main": "src/main.cjs",
   "private": true,
   "author": "Relay",

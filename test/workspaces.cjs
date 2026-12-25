@@ -136,10 +136,10 @@ async function checkCombined() {
   assert.equal(await site('telegram', 'Notification.permission'), 'granted');
   assert.equal(await site('linkedin', 'Notification.permission'), 'denied');
   await choose('entertainment');
-  await check('entertainment', 'twitch', ['youtube', 'twitch', 'kick', 'reddit'], 'city');
+  await check('entertainment', 'twitch', ['youtube', 'twitch', 'kick', 'reddit', 'fandango'], 'city');
   assert.equal((await site('twitch')).muted, false);
   await chooseMode('dnd');
-  await check('entertainment', 'twitch', ['youtube', 'twitch', 'kick', 'reddit'], 'city');
+  await check('entertainment', 'twitch', ['youtube', 'twitch', 'kick', 'reddit', 'fandango'], 'city');
   await choose('default');
   assert.equal((await state()).mode, 'dnd');
   assert.equal(await site('messenger', 'Notification.permission'), 'denied');
@@ -162,7 +162,7 @@ async function checkCombined() {
   const settings = path.join(profile, 'settings.json');
   const original = ['business', 'personal', 'messenger', 'linkedin', 'instagram', 'telegram', 'discord', 'youtube', 'twitch'];
   await fs.writeFile(settings, JSON.stringify({
-    claudeAccess: false, theme: 'light', order: original, activeId: 'messenger', removed: ['kick', 'reddit', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser']
+    claudeAccess: false, theme: 'light', order: original, activeId: 'messenger', removed: ['kick', 'reddit', 'fandango', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser']
   }));
   await launch();
   await check('default', 'messenger', original, 'light');
@@ -241,7 +241,7 @@ async function checkCombined() {
   await toggle('allow-notifications', false);
   await choose('entertainment');
   // On a Mac YouTube opens outside Relay, so Twitch is the first app that shows.
-  await check('entertainment', process.platform === 'win32' ? 'youtube' : 'twitch', ['youtube', 'twitch', 'kick', 'reddit'], 'city');
+  await check('entertainment', process.platform === 'win32' ? 'youtube' : 'twitch', ['youtube', 'twitch', 'kick', 'reddit', 'fandango'], 'city');
   await page.evaluate(() => window.duo.switchAccount('twitch')); // This closes Settings.
   await page.click('#edit');
   assert.equal((await state()).notifications, false);
@@ -258,7 +258,7 @@ async function checkCombined() {
   application = null;
 
   const saved = JSON.parse(await fs.readFile(settings, 'utf8'));
-  assert.deepEqual([saved.theme, saved.order, saved.activeId, saved.removed], ['light', original, 'messenger', ['kick', 'reddit', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser']]);
+  assert.deepEqual([saved.theme, saved.order, saved.activeId, saved.removed], ['light', original, 'messenger', ['kick', 'reddit', 'fandango', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser']]);
   await launch();
   await check('work', 'linkedin', ['linkedin', 'telegram', 'business'], 'orbit');
   assert.equal(await site('personal'), null, 'A restart only loads apps from the active workspace');

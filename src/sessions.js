@@ -132,7 +132,7 @@ const renderSessions = (() => {
     el('cancel-profile').hidden = setup;
     el('save-profile').textContent = setup ? 'Set PIN & lock' : changing ? 'Save changes' : 'Create profile';
     if (changing && hasRecovery) el('people-intro').textContent = 'Changing your PIN also cancels your recovery code.';
-    el('pin-detail').textContent = setup ? 'Your Relay logins stay with you. Gmail, YouTube and Reddit use a separate Chrome profile on Windows. AI access starts off for each PIN profile.' :
+    el('pin-detail').textContent = setup ? 'Your Relay logins stay with you. Gmail, YouTube, Fandango and Reddit use a separate Chrome profile on Windows. AI access starts off for each PIN profile.' :
       changing ? 'Choose four digits that other people won’t guess. Your accounts and settings stay the same.' :
       'Lock Relay before handing it over. The new person can sign in with their temporary PIN and change it in Sessions. Each person needs a PIN while sharing Relay.';
     if (changing) el('person-name').value = current.name;

@@ -357,8 +357,8 @@ function refreshBar({ switched = false, updatedApp } = {}) {
         account.mutedBeforeFilter ??= contents.isAudioMuted();
         contents.setAudioMuted(true);
       }
-      // Keep Default's explicit stop action. Filters never discard a page, except YouTube's
-      // and Reddit's: Chrome's sound can't be muted from here.
+      // Keep Default's explicit stop action. Filters never discard a page, except YouTube's,
+      // Fandango's and Reddit's: Chrome's sound can't be muted from here.
       if ((account.docked && appBar.categoryOf(account.id) === 'Entertainment') || (account === updatedApp && isRemoved(account.id) && settings.activeWorkspace === 'default')) sleep(account);
     } else {
       if (contents && account.mutedBeforeFilter !== undefined) {

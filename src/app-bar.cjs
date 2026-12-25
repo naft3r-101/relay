@@ -6,7 +6,7 @@ const { ACCOUNTS } = require('./policy.cjs');
 const categories = ['Communication', 'Work', 'Mail', 'Web', 'Entertainment'];
 function categoryFor(account) {
   if (account.kind === 'shopping' || account.anySite) return 'Web';
-  if (account.media || account.kind === 'youtube') return 'Entertainment';
+  if (account.media || ['youtube', 'fandango'].includes(account.kind)) return 'Entertainment';
   // Gmail opens in Chrome, so it isn't a mail tab (policy.cjs), but it belongs with them.
   if (account.mail || account.id === 'gmail') return 'Mail';
   if (['business', 'linkedin'].includes(account.id)) return 'Work';

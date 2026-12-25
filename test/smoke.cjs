@@ -25,12 +25,12 @@ function removeTestShortcut() {
 const project = path.resolve(__dirname, '..');
 const resultsDirectory = path.join(project, 'test-results');
 const ON_DEMAND = ACCOUNTS.filter((account) => account.lazy).map((account) => account.id);
-// The tabs whose page Relay draws itself; YouTube, Gmail and, on Windows, Reddit run in Chrome (test/chrome-dock.cjs).
+// The tabs whose page Relay draws itself; YouTube, Gmail, Fandango and, on Windows, Reddit run in Chrome (test/chrome-dock.cjs).
 const SITES = ACCOUNTS.filter((account) => !account.external && !account.docked);
 const MAIL = ACCOUNTS.filter((account) => account.mail).map((account) => account.id);
 const PARTITIONS = SITES.map(({ id, partition }) => ({ id, partition }));
-const afterDrag = ['instagram', 'personal', 'messenger', 'telegram', 'discord', 'business', 'linkedin', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser', 'youtube', 'twitch', 'kick', 'reddit'];
-const afterKeyboard = ['instagram', 'personal', 'messenger', 'telegram', 'business', 'discord', 'linkedin', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser', 'youtube', 'twitch', 'kick', 'reddit'];
+const afterDrag = ['instagram', 'personal', 'messenger', 'telegram', 'discord', 'business', 'linkedin', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser', 'youtube', 'twitch', 'kick', 'reddit', 'fandango'];
+const afterKeyboard = ['instagram', 'personal', 'messenger', 'telegram', 'business', 'discord', 'linkedin', 'gmail', 'yahoo', 'outlook', 'amazon', 'browser', 'youtube', 'twitch', 'kick', 'reddit', 'fandango'];
 let profile;
 let application;
 const report = { checks: [], errors: [] };
@@ -492,7 +492,7 @@ function reloadTab(id) {
   });
 
   const outside = ACCOUNTS.filter((account) => account.external);
-  if (outside.length) await check('an app that opens outside (YouTube and Gmail on a Mac) gets its own Chrome window and leaves the open tab alone', async () => {
+  if (outside.length) await check('an app that opens outside (YouTube, Fandango and Gmail on a Mac) gets its own Chrome window and leaves the open tab alone', async () => {
     const before = await activeId(page);
     // Record what would be started instead of opening Chrome on this computer.
     await application.evaluate(() => {
